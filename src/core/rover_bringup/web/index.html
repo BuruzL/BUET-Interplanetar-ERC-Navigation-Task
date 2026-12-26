@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swerve Control — ros2_control</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">SWERVE<span>ros2_control</span></div>
+  <div class="pills">
+    <span class="pill" id="p-ctrl">controller</span>
+    <span class="pill" id="p-mode">mode</span>
+    <span class="pill" id="p-kb" title="Command scale — keys - and =">kb 50%</span>
+  </div>
+  <div class="hdr-actions">
+    <button id="b-arm" class="btn primary">ARM</button>
+    <button id="b-stop" class="btn">STOP<kbd>Space</kbd></button>
+    <button id="b-estop" class="btn danger">E-STOP<kbd>X</kbd></button>
+  </div>
+</header>
+<nav class="tabsbar">
+  <button class="navtab active" data-panel="home">Home</button>
+  <button class="navtab" data-panel="config">Configuration</button>
+</nav>
+
+<main id="panel-home">
+  <section class="panel">
+    <div class="tabs" id="modetabs">
+      <button data-mode="swerve" class="tab active">Swerve</button>
+      <button data-mode="ackermann" class="tab">Ackermann</button>
+      <button data-mode="spot" class="tab">Spot</button>
+      <button data-mode="crab" class="tab">Crab</button>
+    </div>
+    <p class="keys"><kbd>1</kbd>–<kbd>4</kbd> mode · <kbd>Space</kbd> stop ·
+       <kbd>-</kbd><kbd>=</kbd> scale</p>
+
+    <div class="modepane" data-pane="swerve">
+      <div class="padwrap"><div class="pad" id="pad"><div class="pad-grid"></div>
+        <div class="knob" id="knob"></div></div></div>
+      <label class="slider">Yaw rate <b><span id="v-omega">0.00</span> rad/s</b>
+        <input type="range" id="s-omega" style="direction: rtl" title="drag left = turn left" min="-1.5" max="1.5" step="0.01" value="0"></label>
+      <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> translate ·
+         <kbd>Q</kbd><kbd>E</kbd> yaw — momentary</p>
+      <p class="hint">Every module solves its own angle and speed, so the rover can
+         translate in any direction while turning.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="ackermann">
+      <label class="slider">Steering <b><span id="v-ack-steer">0</span>°</b>
+        <input type="range" id="s-ack-steer" style="direction: rtl" title="drag left = turn left" min="-45" max="45" step="1" value="0"></label>
+      <label class="slider">Speed <b><span id="v-ack-speed">0.00</span> m/s</b>
+        <input type="range" id="s-ack-speed" min="-1.5" max="1.5" step="0.01" value="0"></label>
+      <label class="slider">Rear counter-steer <b><span id="v-ack-rear">0.0</span></b>
+        <input type="range" id="s-ack-rear" min="-1" max="0" step="0.05" value="0"></label>
+      <p class="keys"><kbd>A</kbd><kbd>D</kbd> steer · <kbd>Z</kbd> centre ·
+         <kbd>W</kbd><kbd>S</kbd> drive</p>
+      <p class="hint">All four modules aim at one rotation centre, so nothing scrubs.
+         The wheels follow the slider even at zero speed — aim first, roll after.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="spot">
+      <label class="slider">Yaw rate <b><span id="v-spot">0.00</span> rad/s</b>
+        <input type="range" id="s-spot" style="direction: rtl" title="drag left = turn left" min="-1.5" max="1.5" step="0.01" value="0"></label>
+      <p class="keys"><kbd>A</kbd><kbd>D</kbd> or <kbd>Q</kbd><kbd>E</kbd> rotate</p>
+      <p class="hint">Modules point tangent to the circle through the wheels, so the
+         rover turns about its own centre.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="crab">
+      <label class="slider">Heading <b><span id="v-crab-h">0</span>°</b>
+        <input type="range" id="s-crab-h" style="direction: rtl" title="drag left = turn left" min="-90" max="90" step="1" value="0"></label>
+      <label class="slider">Speed <b><span id="v-crab-s">0.00</span> m/s</b>
+        <input type="range" id="s-crab-s" min="-1.5" max="1.5" step="0.01" value="0"></label>
+      <div class="btnrow">
+        <button class="btn sm" data-crab="-90">◀ 90</button>
+        <button class="btn sm" data-crab="-45">◀ 45</button>
+        <button class="btn sm" data-crab="0">▲ 0</button>
+        <button class="btn sm" data-crab="45">45 ▶</button>
+        <button class="btn sm" data-crab="90">90 ▶</button>
+      </div>
+      <p class="hint">Every module holds the same angle and speed — the rover
+         translates without changing heading.</p>
+    </div>
+
+    <div class="btnrow">
+      <button id="b-swerve" class="btn sm">Swerve ctrl</button>
+      <button id="b-manual" class="btn sm">Manual ctrl</button>
+    </div>
+
+    <div class="manualbox hidden" id="manualbox">
+      <div class="panel-title">Manual jog <small>manual_steer_controller</small></div>
+      <div id="manual-sliders"></div>
+      <div class="btnrow"><button class="btn sm" id="b-man-zero">All to 0°</button></div>
+      <p class="hint">Raw position commands to the four steering joints, drive
+         held at zero. Use it to check direction signs and the gear ratio before
+         driving.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">Joint states <small>from /joint_states</small></div>
+    <table class="tel" id="tel">
+      <thead><tr><th>Wheel</th><th>Steer °</th><th>Wheel rad/s</th><th>m/s</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="panel-title">Odometry <small>swerve_drive_controller/odom</small></div>
+    <table class="tel" id="odo">
+      <thead><tr><th>x</th><th>y</th><th>yaw °</th><th>vx</th><th>vy</th><th>ωz</th></tr></thead>
+      <tbody><tr><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody>
+    </table>
+    <div class="panel-title">Controllers <small>controller_manager</small></div>
+    <div id="ctrllist"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">Wheel orientation</div>
+    <svg id="viz" viewBox="0 0 340 400"></svg>
+    <div class="vizlegend">
+      <span><i class="sw actual"></i>measured</span>
+      <span><i class="sw drive"></i>wheel speed</span>
+    </div>
+    <div class="panel-title">Event log</div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<main id="panel-config" class="hidden">
+  <section class="panel">
+    <div class="panel-title">Zeroing &amp; homing</div>
+    <div class="btnrow wrap">
+      <button class="btn sm" id="b-zero">Zero here <small>software</small></button>
+      <button class="btn sm" id="b-capture">Capture zero <small>0xB1 flash</small></button>
+      <button class="btn sm" id="b-gohome">Go to zero <small>0xC4</small></button>
+    </div>
+    <p class="hint"><b>Zero here</b> makes the current wheel positions read 0°
+      in software, and is what runs automatically at every startup.
+      <b>Capture zero</b> writes that zero into each driver's flash so it
+      survives a power cycle — it costs a flash erase, so it is a deliberate
+      action rather than something done every boot.
+      <b>Go to zero</b> drives the steering back to the stored home.</p>
+
+    <div class="panel-title">Faults &amp; power</div>
+    <div class="btnrow wrap">
+      <button class="btn sm" id="b-faults">Clear faults <small>0xAF</small></button>
+      <button class="btn sm" id="b-restart">Restart controller</button>
+      <button class="btn sm" id="b-disarm">Disarm <small>release motors</small></button>
+    </div>
+
+    <div class="panel-title">CAN bus</div>
+    <div id="caninfo" class="kv"></div>
+    <div class="btnrow wrap">
+      <button class="btn sm" id="b-canup">CAN up</button>
+      <button class="btn sm" id="b-candown">CAN down</button>
+    </div>
+    <p class="hint">Needs CAP_NET_ADMIN. Grant just the one binary rather than
+      running the GUI as root:
+      <code>sudo setcap cap_net_admin+ep $(which ip)</code></p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">Motor tuning <small>volatile — re-pushed on connect</small></div>
+    <div class="tunegrid" id="tunegrid"></div>
+    <div class="btnrow wrap">
+      <button class="btn sm" id="b-apply">Apply</button>
+      <button class="btn sm" id="b-push">Push to motors</button>
+    </div>
+    <p class="hint">Apply sets the value on the hardware node; Push writes it
+      over CAN to each device id individually — never the broadcast id, so the
+      steering gains can never land on the drive motors. A gain of <b>0</b>
+      means “leave the driver's own value alone”.</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">Per-motor status</div>
+    <table class="tel" id="motors">
+      <thead><tr><th>Joint</th><th>ID</th><th>V</th><th>A</th><th>°C</th>
+        <th>Cmd</th><th>Pos</th><th>Fault</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint">Voltage, current, temperature and fault come from a 0xAE
+      status poll round-robined across the eight actuators, one per control
+      cycle.</p>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

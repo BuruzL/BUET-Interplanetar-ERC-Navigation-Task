@@ -1,0 +1,75 @@
+# ros2_control configuration for the SIMULATED swerve drivetrain
+# (gz_ros2_control; loaded by ros2_control.xacro's <parameters>).
+#
+# The SAME base controller as the real rover: rover_control/SwerveDriveController
+# (src/swerve_drive_controller.cpp), so what is tuned here is what drives the
+# rover. It replaced controller.py + two JointGroup controllers, which solved
+# each wheel on its own every message: no steering slew, no drive gating, and
+# wheel sets that were not one rigid-body motion ("FL +45 / FR -45").
+#
+#   swerve_drive_controller   ACTIVE. Nav2, teleop and the web GUI (all via
+#                             twist_mux -> ~/cmd_vel). Modes by topic
+#                             (~/set_mode: swerve | spot | crab | ackermann).
+#   manual_steer_controller   inactive. Per-wheel steering jog from the GUI; it
+#                             switches over itself and back.
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    # Off, as on the rover: the joint limiter clamps a position command to
+    # velocity_limit*dt of the measured angle and throws on a reading past the
+    # URDF limit. swerve_drive_controller enforces steer_limit itself.
+    enforce_command_limits: false
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    swerve_drive_controller:
+      type: rover_control/SwerveDriveController
+
+    manual_steer_controller:
+      type: position_controllers/JointGroupPositionController
+
+swerve_drive_controller:
+  ros__parameters:
+    # ORDER MATTERS: FL, FR, BL, BR.
+    steering_joints: ["FL_mount_joint", "FR_mount_joint", "BL_mount_joint", "BR_mount_joint"]
+    drive_joints:    ["FL_wheel_joint", "FR_wheel_joint", "BL_wheel_joint", "BR_wheel_joint"]
+    # Geometry (steering axes, wheel radius, joint directions) is read from
+    # robot_description - nothing to keep in sync here.
+
+    steer_limit: 1.50            # [rad] +/-86 deg, 4 deg inside the +/-90 deg stop
+    ackermann_max_steer: 0.7854  # [rad] +/-45 deg
+    max_wheel_speed: 1.5         # [m/s] per wheel; whole command scaled together
+
+    # Kinematically consistent steering (swerve_kinematics.hpp):
+    #   all four angles from one twist, slewed together, one drive factor.
+    max_steer_rate: 5.0          # [rad/s] for the module with the furthest to go
+    steer_full_align: 0.10       # [rad] ~6 deg: worst error still driven at full speed
+    steer_gate: 0.35             # [rad] ~20 deg: from here every wheel is held
+    flip_hysteresis: 0.17        # [rad] ~10 deg: clamp at the limit rather than
+                                 # swinging 180 deg when a direction wobbles past 90
+    steer_ready_tolerance: 0.14  # [rad] only reported
+    steer_resync: 1.0            # [rad] re-seed a target this far from the measured angle
+
+    max_linear_accel: 1.5        # [m/s^2] body command slew
+    max_angular_accel: 3.0       # [rad/s^2]
+    speed_deadband: 0.02         # [m/s, rad/s] whole twist below this = hold
+    cmd_timeout: 0.5             # [s] stale command -> drive zeroed, angles held
+    default_mode: "swerve"
+
+    publish_odom: true           # ~/odom: wheel odometry for the EKF (ekf:=true)
+    pose_covariance_diagonal:  [1.0e6, 1.0e6, 1.0e6, 1.0e6, 1.0e6, 1.0e6]
+    twist_covariance_diagonal: [2.5e-3, 2.5e-3, 1.0e6, 1.0e6, 1.0e6, 1.0e-2]
+    publish_tf: false            # FAST-LIO (or the EKF) owns odom -> base_footprint
+    odom_frame_id: "odom"
+    base_frame_id: "base_footprint"
+
+manual_steer_controller:
+  ros__parameters:
+    joints: ["FL_mount_joint", "FR_mount_joint", "BL_mount_joint", "BR_mount_joint"]
+    interface_name: position
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_local_topics: false

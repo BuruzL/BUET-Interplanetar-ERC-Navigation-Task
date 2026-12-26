@@ -1,0 +1,130 @@
+# ros2_control configuration for the swerve drivetrain.
+#
+# Two controllers claim the drivetrain, and only ONE may be active at a time
+# because they claim the same eight interfaces:
+#
+#   swerve_drive_controller   autonomous + GUI driving. Its own swerve /
+#                             ackermann / spot / crab modes switch by topic,
+#                             with no controller switch involved.
+#   manual_steer_controller   per-wheel jogging. A genuinely different mode of
+#                             operation, so switching to it goes through the
+#                             controller_manager as it should.
+#   wheel_velocity_controller raw velocity commands to the four drive joints.
+#                             Together with manual_steer_controller this is
+#                             the "joint path" wheel_control_gui uses for its
+#                             own kinematics (diff mode, manual, test bench).
+#
+# Switch between them with:
+#   ros2 control switch_controllers --activate manual_steer_controller \
+#                                   --deactivate swerve_drive_controller
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    # OFF. ros2_control's joint limiter limits a POSITION command to within
+    # velocity_limit * dt of the MEASURED angle (2 rad/s * 10 ms = 0.02 rad):
+    # the steering servos were only ever asked to move 0.02 rad past where they
+    # already were, so steering crawled and lagged the sticks. It also THROWS
+    # when a wheel reads past its URDF limit (1.5803 > 1.5708 after a bad
+    # re-zero), which kills swerve_drive_controller mid-drive. The limits are
+    # enforced instead by swerve_drive_controller (steer_limit) and, as the
+    # last line, by steadywin_hardware itself (steer_limit_rad clamp in write()).
+    enforce_command_limits: false
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    swerve_drive_controller:
+      type: rover_control/SwerveDriveController
+
+    # Stock forward_command_controller: raw position commands straight to the
+    # four steering joints, for alignment and direction checks.
+    manual_steer_controller:
+      type: position_controllers/JointGroupPositionController
+
+    wheel_velocity_controller:
+      type: velocity_controllers/JointGroupVelocityController
+
+swerve_drive_controller:
+  ros__parameters:
+    # ORDER MATTERS: FL, FR, BL, BR. The kinematics indexes wheel positions by
+    # this order, so a swap here mirrors the rover.
+    steering_joints: ["FL_mount_joint", "FR_mount_joint", "BL_mount_joint", "BR_mount_joint"]
+    drive_joints:    ["FL_wheel_joint", "FR_wheel_joint", "BL_wheel_joint", "BR_wheel_joint"]
+
+    # NO GEOMETRY HERE. Steering-axis positions, wheel offsets, the wheel
+    # radius and the joint directions are read from robot_description when
+    # the controller configures, and logged as "drivetrain geometry ...".
+    # These used to be a 0.60 x 0.50 m placeholder rectangle while the real
+    # rover is asymmetric and 0.704 m wide.
+    #
+    # wheel_radius: 0.1125   # [m] ONLY to override the URDF, e.g. for tread
+    #                        # wear. 0 or absent = use the URDF.
+
+    steer_limit: 1.50            # [rad] +/-86 deg: 4 deg inside the +/-90 deg
+                                 # mechanical/URDF range, room for servo overshoot
+    ackermann_max_steer: 0.7854  # [rad] +/-45 deg; past this the ICR moves
+                                 # inside the track and a module must swing
+                                 # past -90 deg. Use spot or swerve instead.
+    max_wheel_speed: 1.5     # [m/s] per-wheel cap; the whole command is scaled
+                             # down together so its shape is preserved
+
+    # Kinematically consistent steering (2026-10-15, swerve_kinematics.hpp):
+    # all four module angles come from ONE twist, steering moves are slewed
+    # TOGETHER, and ONE drive factor scales every wheel. The previous
+    # per-module hold / flip / slew / cos-gate let the four wheels pass through
+    # sets that were not one rigid-body motion (FL +45 deg while FR -45 deg)
+    # and fight each other.
+    steer_full_align: 0.10        # [rad] ~6 deg: worst error still driven at full speed
+    steer_gate: 0.35              # [rad] ~20 deg: from here every wheel is held
+    steer_ready_tolerance: 0.14   # [rad] ~8 deg - only reported (steer_ready)
+    # At the +/-limit boundary clamp (up to this past the limit) instead of
+    # swinging the module 180 deg when a direction wobbles across 90 deg.
+    flip_hysteresis: 0.17         # [rad] ~10 deg
+    # A steering target further than this from the MEASURED angle is re-seeded
+    # from the measured angle. Catches a zero that changed underneath the
+    # controller (Set Home / capture_zero, another controller moved the wheel)
+    # - without it the controller keeps driving toward its old target, now
+    # measured from a different zero, straight past the stop.
+    steer_resync: 1.0             # [rad] ~57 deg (0.6 fired on normal servo lag)
+    # Steering setpoint slew. Keep it BELOW what the servos really do (measured
+    # 5.6 rad/s): faster and the target runs ahead of the wheel on long swings.
+    max_steer_rate: 5.0           # [rad/s]
+
+    # Older than this and the drive speeds are zeroed. Steering angles are HELD,
+    # because an angle is a position, not a velocity.
+    cmd_timeout: 0.5         # [s]
+
+    default_mode: "swerve"   # what autonomy gets on startup
+
+    publish_odom: true
+    # Covariance diagonals (x y z roll pitch yaw) published with ~/odom, which the
+    # EKF fuses as VELOCITY. Encoder resolution is not the limit: the GIM
+    # actuators' 15-16 bit encoders behind 6-8:1 gearboxes resolve far below
+    # 0.01 deg at the wheel. The error is SLIP and TREAD COMPRESSION: ~5% of
+    # speed on loose ground plus ~2% radius (+/-2 mm on 112.5 mm), i.e. about
+    # 5 cm/s at the rover's speeds -> 2.5e-3 (m/s)^2. Yaw rate from swerve
+    # wheels scrubs in turns (+13% in a spot turn, measured in simulation), so
+    # it is kept loose at 1e-2 and the IMU gyro dominates heading.
+    # Zero would read as a perfect measurement to the EKF.
+    pose_covariance_diagonal:  [1.0e6, 1.0e6, 1.0e6, 1.0e6, 1.0e6, 1.0e6]
+    twist_covariance_diagonal: [2.5e-3, 2.5e-3, 1.0e6, 1.0e6, 1.0e6, 1.0e-2]
+    # false by default: FAST-LIO owns odom -> base_footprint on this rover.
+    # Set true only if wheel odometry is your sole pose source.
+    publish_tf: false
+    odom_frame_id: "odom"
+    base_frame_id: "base_footprint"
+
+manual_steer_controller:
+  ros__parameters:
+    joints: ["FL_mount_joint", "FR_mount_joint", "BL_mount_joint", "BR_mount_joint"]
+    interface_name: position
+
+wheel_velocity_controller:
+  ros__parameters:
+    joints: ["FL_wheel_joint", "FR_wheel_joint", "BL_wheel_joint", "BR_wheel_joint"]
+    interface_name: velocity
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_local_topics: false

@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""ERC camera-only absolute alignment; local LiDAR/IMU odom propagates pose.
+Never reads ground truth or spawn pose. Uses actual tag artwork and four
+candidate faces per pole; startup scan resolves face ambiguity by consensus.
+"""
+import json,math
+from collections import deque
+import numpy as np
+import cv2
+from scipy.spatial.transform import Rotation
+from scipy.optimize import least_squares
+import rclpy
+from rclpy.node import Node
+from rclpy.time import Time
+from rclpy.duration import Duration
+from rclpy.qos import QoSProfile,DurabilityPolicy,ReliabilityPolicy,qos_profile_sensor_data
+from geometry_msgs.msg import TransformStamped,PoseStamped,Twist,PolygonStamped,Point32
+from nav_msgs.msg import Odometry
+from sensor_msgs.msg import Image,CameraInfo
+from std_msgs.msg import Bool
+from tf2_ros import Buffer,TransformListener,TransformBroadcaster,TransformException
+from cv_bridge import CvBridge
+from erc_geometry import load_boundary,contains,se2,planar,wrap
+from aruco_math import candidate,consensus,dist,average
+
+def tf_matrix(t):
+    q=t.rotation; p=t.translation
+    a=np.eye(4); a[:3,:3]=Rotation.from_quat([q.x,q.y,q.z,q.w]).as_matrix(); a[:3,3]=[p.x,p.y,p.z]
+    return a
+
+def pose_matrix(p):
+    q=p.orientation; a=np.eye(4); a[:3,:3]=Rotation.from_quat([q.x,q.y,q.z,q.w]).as_matrix()
+    a[:3,3]=[p.position.x,p.position.y,p.position.z]; return a
+
+def fill_pose(p,T):
+    p.position.x,p.position.y,p.position.z=map(float,T[:3,3])
+    p.orientation.x,p.orientation.y,p.orientation.z,p.orientation.w=map(float,Rotation.from_matrix(T[:3,:3]).as_quat())
+
+def detect(gray,patterns):
+    # Read all 4x4 codes from the actual artwork (including black border),
+    # avoiding a guessed OpenCV dictionary. Match only exact codes/rotations.
+    results=[]; seen=[]
+    for block in (11,31):
+        binary=cv2.adaptiveThreshold(gray,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,cv2.THRESH_BINARY_INV,block,5)
+        contours,_=cv2.findContours(binary,cv2.RETR_LIST,cv2.CHAIN_APPROX_SIMPLE)
+        for c in contours:
+            if abs(cv2.contourArea(c))<65:continue
+            approx=cv2.approxPolyDP(c,.035*cv2.arcLength(c,True),True)
+            if len(approx)!=4 or not cv2.isContourConvex(approx):continue
+            q=approx.reshape(4,2).astype(np.float32)
+            center=q.mean(0); q=q[np.argsort(np.arctan2(q[:,1]-center[1],q[:,0]-center[0]))]
+            q=np.roll(q,-int(np.argmin(q.sum(1))),axis=0)
+            if min(np.linalg.norm(q-np.roll(q,1,axis=0),axis=1))<8:continue
+            if any(np.linalg.norm(center-p)<4 for p in seen):continue
+            M=cv2.getPerspectiveTransform(q,np.array([[0,0],[59,0],[59,59],[0,59]],np.float32))
+            tile=cv2.warpPerspective(gray,M,(60,60))
+            _,bw=cv2.threshold(tile,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+            code=np.array([[bw[i*10+3:i*10+7,j*10+3:j*10+7].mean()>127 for j in range(6)] for i in range(6)],int)
+            if code[0].any() or code[-1].any() or code[:,0].any() or code[:,-1].any():continue
+            match=[(ident,k) for ident,bits in patterns.items() for k in range(4) if np.array_equal(np.rot90(code,k),bits)]
+            if len(match)!=1:continue
+            ident,k=match[0]; q=np.roll(q,-k,axis=0).copy()
+            try: cv2.cornerSubPix(gray,q,(2,2),(-1,-1),(cv2.TERM_CRITERIA_EPS+cv2.TERM_CRITERIA_MAX_ITER,15,.01))
+            except cv2.error: pass
+            seen.append(center); results.append((ident,q))
+    return results
+
+def alignment_matrix(p):
+    T=se2(p[:3]); T[2,3]=p[3]
+    return T
+
+def face_points(face):
+    w,h=face['width_m'],face['height_m']
+    obj=np.array([[-w/2,-h/2,0],[w/2,-h/2,0],[w/2,h/2,0],[-w/2,h/2,0]])
+    T=np.array(face['map_T_marker'])
+    return (T[:3,:3]@obj.T).T+T[:3,3],T[:3,2]
+
+def project_face(p,obs,face):
+    """World marker corners -> odom camera -> rectified image pixels."""
+    _,_,Toc,K,D,_=obs[:6]
+    world,normal=face
+    T=alignment_matrix(p)@Toc
+    camera=(world-T[:3,3])@T[:3,:3]
+    # Marker normal points into the printed panel; only visible front faces.
+    visible=bool(np.all(camera[:,2]>.15) and np.dot(normal,world.mean(0)-T[:3,3])>0)
+    z=np.maximum(camera[:,2],.05); x=camera[:,0]/z; y=camera[:,1]/z
+    d=np.zeros(8); dd=np.ravel(D); d[:min(8,len(dd))]=dd[:8]
+    r2=x*x+y*y
+    ratio=(1+d[0]*r2+d[1]*r2*r2+d[4]*r2*r2*r2)/np.maximum(.01,1+d[5]*r2+d[6]*r2*r2+d[7]*r2*r2*r2)
+    xx=x*ratio+2*d[2]*x*y+d[3]*(r2+2*x*x)
+    yy=y*ratio+d[2]*(r2+2*y*y)+2*d[3]*x*y
+    uv=np.column_stack((K[0,0]*xx+K[0,1]*yy+K[0,2],K[1,1]*yy+K[1,2]))
+    return uv,visible
+
+def fit_alignment(seed,observations,faces,prior=None):
+    """Robust joint corner reprojection fit using camera images and odom only.
+
+    Each observation can correspond to any of a pole's four known faces.
+    Reassign faces between optimization passes, discard gross reprojection
+    outliers, and require independently observed landmarks for startup.
+    """
+    obs=list(observations)
+    if not obs:return None
+    p=np.asarray(seed,float).copy()
+    if len(p)==3:p=np.r_[p,0.]
+    original=p.copy()
+    # Keep optimization local to the marker-supported hypothesis, not a
+    # blind search across the yard. Height offset is a nuisance parameter.
+    radius=np.array([2.5,2.5,.65,1.2]) if prior is None else np.array([.5,.5,.18,.25])
+    low=original-radius; high=original+radius
+    def choose(x,gate):
+        matches=[]
+        for o in obs:
+            choices=[]
+            for face in faces[o[0]]:
+                uv,visible=project_face(x,o,face)
+                if visible:
+                    error=float(np.sqrt(np.mean(np.square(uv-o[1]))))
+                    choices.append((error,face))
+            if choices:
+                e,f=min(choices,key=lambda x:x[0])
+                if e<=gate:matches.append((o,f,e))
+        return matches
+    def optimize(x,matches):
+        if not matches:return x
+        def residual(v):
+            all_r=[]
+            for o,f,_ in matches:
+                uv,visible=project_face(v,o,f)
+                r=(uv-o[1]).ravel()
+                if not visible:r=r+np.sign(r+1e-6)*50
+                all_r.extend(r)
+            if prior is not None:
+                # A single small planar tag is poorly conditioned for range
+                # and yaw; regularize against the current odometry alignment.
+                scale=np.array([.15,.15,.045,.12])
+                all_r.extend((v-prior)/scale)
+            else:all_r.append(v[3]/1.0)
+            return np.asarray(all_r)
+        try:
+            return least_squares(residual,np.clip(x,low+1e-7,high-1e-7),
+                                 bounds=(low,high),loss='soft_l1',f_scale=2.,
+                                 max_nfev=45).x
+        except (ValueError,np.linalg.LinAlgError):return x
+    if prior is None:
+        # Face-independent coarse fit: a marker lies within a few centimetres
+        # of its pole centre. This resolves large pose/yaw errors before
+        # choosing the particular visible panel. Use robust loss because
+        # a panel centre is slightly offset from its pole centre.
+        centers={i:np.mean([f[0].mean(0) for f in ff],axis=0) for i,ff in faces.items()}
+        def center_residual(x):
+            all_r=[]
+            for o in obs:
+                center=np.tile(centers[o[0]],(4,1))
+                uv,_=project_face(x,o,(center,np.zeros(3)))
+                all_r.extend(uv.mean(0)-o[1].mean(0))
+            all_r.append(x[3]/.5)
+            return np.asarray(all_r)
+        try:
+            p=least_squares(center_residual,p,bounds=(low,high),loss='soft_l1',f_scale=8.,max_nfev=65).x
+        except (ValueError,np.linalg.LinAlgError):pass
+    matches=choose(p,500. if prior is None else 20.)
+    if not matches:return None
+    p=optimize(p,matches)
+    matches=choose(p,6.)
+    if not matches:return None
+    p=optimize(p,matches)
+    matches=choose(p,4.)
+    if not matches:return None
+    p=optimize(p,matches)
+    matches=choose(p,4.)
+    if not matches:return None
+    ids={o[0] for o,_,_ in matches}; frames={o[5] for o,_,_ in matches}
+    rms=float(np.sqrt(np.mean([e*e for _,_,e in matches])))
+    return p,ids,frames,rms,len(matches)
+
+class Localizer(Node):
+    def __init__(self):
+        super().__init__('erc_aruco_localizer')
+        for k,v in dict(landmarks_file='',boundary_file='',correction_enabled=True,
+                        scan_speed=.23,scan_timeout_sec=130.,scan_enabled=True).items(): self.declare_parameter(k,v)
+        p=lambda k:self.get_parameter(k).value
+        self.landmarks={x['id']:x for x in json.load(open(p('landmarks_file')))['landmarks']}
+        self.patterns={i:np.array(x['bits']) for i,x in self.landmarks.items()}
+        self.faces={i:[face_points(f) for f in x['faces']] for i,x in self.landmarks.items()}
+        self.main,self.safe=load_boundary(p('boundary_file'))
+        self.camera=None; self.bridge=CvBridge();self.pending=deque(maxlen=8); self.groups=deque(maxlen=60); self.reloc_groups=deque(maxlen=30)
+        self.observations=deque(maxlen=100);self.recent=deque(maxlen=16);self.start_msg=None
+        self.index=0;self.alignment=None; self.start_odom=None; self.scan_started=None;self.scan_timeout_logged=False
+        self.buffer=Buffer(cache_time=Duration(seconds=15));self.listener=TransformListener(self.buffer,self)
+        self.tf=TransformBroadcaster(self)
+        latched=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.ready=self.create_publisher(Bool,'/erc/localized',latched)
+        self.start=self.create_publisher(PoseStamped,'/erc/start_pose',latched)
+        self.polygons=[(self.main,self.create_publisher(PolygonStamped,'/erc/main_polygon',latched)),
+                       (self.safe,self.create_publisher(PolygonStamped,'/erc/safety_polygon',latched))]
+        self.create_timer(1.,self.publish_polygons)
+        self.filtered=self.create_publisher(Odometry,'/odometry/filtered',10)
+        self.cmd=self.create_publisher(Twist,'/cmd_vel_mission',10)
+        self.create_subscription(CameraInfo,'/sim/zed2i/optical/camera_info',self.info,qos_profile_sensor_data)
+        self.create_subscription(Image,'/sim/zed2i/optical/image_rect',self.image,qos_profile_sensor_data)
+        self.create_subscription(Odometry,'/odometry/local',self.odom,qos_profile_sensor_data)
+        self.create_timer(.1,self.tick)
+        self.ready.publish(Bool(data=False))
+    def publish_polygons(self):
+        self.ready.publish(Bool(data=self.alignment is not None))
+        if self.start_msg is not None:self.start.publish(self.start_msg)
+        for ring,pub in self.polygons:
+            msg=PolygonStamped();msg.header.frame_id="map";msg.header.stamp=self.get_clock().now().to_msg()
+            msg.polygon.points=[Point32(x=float(x),y=float(y),z=.06) for x,y in ring]
+            pub.publish(msg)
+    def info(self,msg):self.camera=(np.array(msg.k).reshape(3,3),np.array(msg.d),msg.header.frame_id)
+    def image(self,msg):
+        if self.camera is None:return
+        if self.alignment is not None and not self.get_parameter('correction_enabled').value:return
+        gray=self.bridge.imgmsg_to_cv2(msg,desired_encoding='mono8')
+        detections=detect(gray,self.patterns)
+        if detections:
+            self.get_logger().info('Visible marker IDs: '+str(sorted({i for i,_ in detections})),throttle_duration_sec=5.0)
+            self.pending.append((msg.header.stamp,msg.header.frame_id,detections,self.camera[:2]))
+    def process(self,stamp,frame,detections,cal):
+        try:Toc=tf_matrix(self.buffer.lookup_transform('odom',frame,Time.from_msg(stamp)).transform)
+        except TransformException:return False
+        K,D=cal; self.index+=1; groups=[]; new_obs=[]
+        for ident,q in detections:
+            new_obs.append((ident,q.astype(float),Toc,K,D,self.index,Time.from_msg(stamp).nanoseconds/1e9))
+        for ident,q in detections:
+            L=self.landmarks[ident]; opts=[]
+            for face in L['faces']:
+                w,h=face['width_m'],face['height_m']
+                obj=np.array([[-w/2,-h/2,0],[w/2,-h/2,0],[w/2,h/2,0],[-w/2,h/2,0]],np.float64)
+                n,rvecs,tvecs,errs=cv2.solvePnPGeneric(obj,q,K,D,flags=cv2.SOLVEPNP_IPPE)
+                if not n:continue
+                for r,t,e in zip(rvecs,tvecs,errs):
+                    if float(np.ravel(e)[0])>1.5 or t[2,0]<.25 or t[2,0]>18:continue
+                    Tcm=np.eye(4);Tcm[:3,:3]=cv2.Rodrigues(r)[0];Tcm[:3,3]=t.ravel()
+                    full=np.array(face['map_T_marker'])@np.linalg.inv(Tcm)@np.linalg.inv(Toc)
+                    # Gravity alignment: FAST-LIO odom and map are both upright.
+                    if full[2,2]<.90 or abs(full[2,3])>2.0:continue
+                    v=planar(full); pos=(se2(v)@Toc)[:2,3]
+                    if contains(self.main,pos):opts.append(v)
+            if opts:groups.append((self.index,ident,opts))
+        if self.alignment is None:
+            self.groups.extend(groups)
+            self.observations.extend(new_obs)
+            # A full scan can observe multiple poles even if not in one frame.
+            if len({o[0] for o in self.observations})<2 or len(self.observations)<6 or not groups:return True
+            best,alt=consensus(self.groups,xy_gate=1.5,yaw_gate=.42)
+            if best:
+                seeds=[best[1]]
+                if alt is not None:seeds.append(alt[1])
+                fits=[fit_alignment(seed,self.observations,self.faces) for seed in seeds]
+                fits=[f for f in fits if f is not None and len(f[1])>=2 and len(f[2])>=4 and f[3]<=2.8]
+                if fits:
+                    fits.sort(key=lambda f:(-len(f[1]),-f[4],f[3]))
+                    fit=fits[0]
+                    # Reject two comparably supported, separated solutions.
+                    ambiguous=any(len(f[1])==len(fit[1]) and f[4]>=fit[4]-1 and
+                                  f[3]<=fit[3]+.5 and dist(f[0],fit[0])[0]>.6 for f in fits[1:])
+                    pos=(alignment_matrix(fit[0])@self.start_odom)[:2,3]
+                    if not ambiguous and contains(self.main,pos):
+                        self.alignment=fit[0]
+                        self.cmd.publish(Twist());self.publish_tf()
+                        start=PoseStamped();start.header.frame_id='map';start.header.stamp=self.scan_started.to_msg()
+                        fill_pose(start.pose,alignment_matrix(self.alignment)@self.start_odom)
+                        self.start_msg=start;self.start.publish(start);self.ready.publish(Bool(data=True))
+                        self.get_logger().info(f'Localized with joint reprojection: poles {sorted(fit[1])}, RMS {fit[3]:.2f} px, start ({start.pose.position.x:.3f}, {start.pose.position.y:.3f})')
+        else:
+            # Correct using recent camera observations, not noisy independent
+            # PnP poses. A single marker contributes with a stronger prior.
+            self.recent.extend(new_obs)
+            self.recent=deque([o for o in self.recent if Time.from_msg(stamp).nanoseconds/1e9-o[6]<=12.],maxlen=16)
+            fit=fit_alignment(self.alignment,self.recent,self.faces,prior=self.alignment.copy())
+            if fit and fit[3]<=3.:
+                self.reloc_groups.clear()
+                estimate=fit[0];gain=.35 if len(fit[1])>=2 else .12
+                delta=estimate-self.alignment;delta[2]=wrap(delta[2])
+                self.alignment+=gain*delta;self.alignment[2]=wrap(self.alignment[2])
+            elif groups:
+                self.reloc_groups.extend(groups)
+                best,alt=consensus(self.reloc_groups,xy_gate=1.5,yaw_gate=.42)
+                if best and best[0][0]>=2 and len({o[0] for o in self.recent})>=2:
+                    fit=fit_alignment(best[1],self.recent,self.faces)
+                    if fit and len(fit[1])>=2 and len(fit[2])>=3 and fit[3]<=2.8:
+                        self.alignment=fit[0];self.reloc_groups.clear()
+                        self.get_logger().warn('Re-localized with corroborated marker reprojections')
+        return True
+    def publish_tf(self):
+        if self.alignment is None:return
+        x,y,yaw,z=self.alignment
+        t=TransformStamped();t.header.stamp=self.get_clock().now().to_msg();t.header.frame_id='map';t.child_frame_id='odom'
+        t.transform.translation.x=float(x);t.transform.translation.y=float(y);t.transform.translation.z=float(z)
+        t.transform.rotation.z=math.sin(yaw/2);t.transform.rotation.w=math.cos(yaw/2);self.tf.sendTransform(t)
+    def tick(self):
+        now=self.get_clock().now()
+        if self.start_odom is None:
+            try:self.start_odom=tf_matrix(self.buffer.lookup_transform('odom','base_footprint',Time()).transform)
+            except TransformException:return
+            self.scan_started=now
+        for _ in range(len(self.pending)):
+            item=self.pending.popleft()
+            if (now-Time.from_msg(item[0])).nanoseconds>8e9:continue
+            if not self.process(*item):self.pending.append(item)
+        if self.alignment is None:
+            elapsed=(now-self.scan_started).nanoseconds/1e9
+            if elapsed<self.get_parameter('scan_timeout_sec').value and self.get_parameter('scan_enabled').value:
+                cmd=Twist();cmd.angular.z=self.get_parameter('scan_speed').value;self.cmd.publish(cmd)
+            elif not self.scan_timeout_logged:
+                self.cmd.publish(Twist());self.scan_timeout_logged=True
+                self.get_logger().error('Startup scan exhausted without unambiguous ArUco localization; mission not started.')
+        else:self.publish_tf()
+    def odom(self,msg):
+        if self.alignment is None:return
+        output=Odometry();output.header=msg.header;output.header.frame_id='map';output.child_frame_id=msg.child_frame_id
+        fill_pose(output.pose.pose,alignment_matrix(self.alignment)@pose_matrix(msg.pose.pose))
+        output.pose.covariance=msg.pose.covariance;output.twist=msg.twist
+        self.filtered.publish(output)
+
+def main():
+    rclpy.init();node=Localizer()
+    try:rclpy.spin(node)
+    finally:node.cmd.publish(Twist());node.destroy_node();rclpy.shutdown()
+if __name__=='__main__':main()

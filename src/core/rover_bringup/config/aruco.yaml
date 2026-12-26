@@ -1,0 +1,16 @@
+# ArUco marker detection on the ZED 2i (aruco_opencv), for real_bringup aruco:=true.
+# SET marker_size and marker_dict TO YOUR MARKERS: the pose distance scales
+# directly with marker_size (a wrong size = a wrong distance, silently).
+/**:
+  ros__parameters:
+    cam_base_topic: /zed2i/zed_node/rgb/color/rect/image   # camera_info alongside it
+    image_is_rectified: true      # the ZED "rect" image
+    output_frame: ''              # poses in the camera optical frame (TF does the rest)
+    marker_dict: APRILTAG_36h11   # Limelight Vision AprilTags (AprilTag 36h11)
+    marker_size: 0.275            # [m] Limelight tag: EDGE OF THE BLACK SQUARE (not the
+                                  # white border / paper). Wrong size = wrong distance.
+    publish_tf: true              # TF marker_<id> in the camera frame
+    image_sub_qos:
+      reliability: 2              # best effort, matches the ZED (video.best_effort_qos)
+      durability: 2
+      depth: 1

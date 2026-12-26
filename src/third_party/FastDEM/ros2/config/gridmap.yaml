@@ -1,0 +1,53 @@
+# grid_map_visualization: renders FastDEM's layers as topics RViz can display
+# natively, so no grid_map_rviz_plugin is required. (If you do install it --
+# sudo apt install ros-jazzy-grid-map-rviz-plugin -- you can instead add a
+# single GridMap display on /fastdem/postprocess/gridmap and switch layers in
+# the sidebar, which is nicer for inspecting elevation in 3D.)
+#
+# Each occupancy_grid maps its layer onto 0-100, so pick data_min/data_max to
+# straddle the decision threshold: a cell at the rover's limit then shows around
+# three-quarters brightness, making "near the limit" visually obvious.
+grid_map_visualization:
+  ros__parameters:
+    grid_map_topic: /fastdem/postprocess/gridmap
+
+    grid_map_visualizations:
+      - elevation_grid
+      - slope_grid
+      - step_grid
+      - roughness_grid
+
+    # Raw terrain height, in the odom frame (0 = where the rover started).
+    elevation_grid:
+      type: occupancy_grid
+      params:
+        layer: elevation
+        data_min: -1.0
+        data_max: 1.0
+
+    # Slope in DEGREES. Scaled 0-45 so the 30 deg limit sits at ~2/3.
+    slope_grid:
+      type: occupancy_grid
+      params:
+        layer: slope
+        data_min: 0.0
+        data_max: 45.0
+
+    # Step in METRES: p95-p05 height range in the analysis window. NOTE this is
+    # the RAW value; the costmap layer subtracts the slope-explained part before
+    # thresholding, so bright cells here are not necessarily lethal.
+    step_grid:
+      type: occupancy_grid
+      params:
+        layer: step
+        data_min: 0.0
+        data_max: 0.30
+
+    # Roughness in METRES (std-dev about the fitted plane, NOT variance).
+    # Scaled 0-0.10 so the 0.05 limit sits at half.
+    roughness_grid:
+      type: occupancy_grid
+      params:
+        layer: roughness
+        data_min: 0.0
+        data_max: 0.10

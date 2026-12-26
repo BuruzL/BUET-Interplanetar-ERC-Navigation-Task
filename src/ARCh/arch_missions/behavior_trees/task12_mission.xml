@@ -1,0 +1,112 @@
+<?xml version="1.0"?>
+<!--
+  ARCh 2027 Task 12 - Excavation & Autonomy: the AUTONOMOUS phase (rule 12.5).
+
+  One subtree per scoring activity, so the live view reads like the score
+  sheet. Every activity is VERIFIED (rover footprint against the zone) before
+  its points are recorded on /mission/status.
+
+    A1 (5)   leave the start square entirely            rule 12.6
+    A2 (15)  through the OZ, clear of it, in the RAZ     rule 12.7
+    A3 (15)  excavate regolith in the RAZ                rule 12.8
+    A4 (15)  deposit it in the BCZ                       rule 12.9
+    then dig / dump cycles while time allows             rule 12.10 (berm volume)
+
+  Poses (pose.*) and zones (zone.*) are in config/task12_mission.yaml, in the
+  organisers' arena coordinates. Excavate talks to the 'excavate' action
+  (rover_interfaces/action/Excavate): a dummy server today, the real
+  mechanism later - this tree does not change.
+-->
+<root BTCPP_format="4" main_tree_to_execute="Task12">
+
+  <BehaviorTree ID="Task12">
+    <Sequence name="ARCh Task 12: Excavation and Autonomy">
+      <WaitForSystem name="Wait for Nav2 + localisation"/>
+      <Log name="Autonomous phase begins"
+           message="AUTONOMOUS PHASE - no operator input from here on (rule 12.5.2)"/>
+      <!-- An activity that cannot be verified costs its points, not the mission. -->
+      <ForceSuccess name="A1 (continue either way)">
+        <SubTree ID="A1_LeaveStart" _autoremap="true"/>
+      </ForceSuccess>
+      <ForceSuccess name="A2 (continue either way)">
+        <SubTree ID="A2_CrossObstacleZone" _autoremap="true"/>
+      </ForceSuccess>
+      <Fallback name="Berm cycles while time allows">
+        <Repeat name="Up to {cycles} cycles" num_cycles="{cycles}">
+          <Sequence name="One excavation cycle">
+            <TimeLeft name="Time for another cycle?" min_s="{cycle_time_s}"/>
+            <SubTree ID="A3_Excavate" _autoremap="true"/>
+            <SubTree ID="A4_DepositInBCZ" _autoremap="true"/>
+            <CycleDone name="Count the cycle"/>
+          </Sequence>
+        </Repeat>
+        <Log name="Cycles finished"
+             message="Excavation cycles finished (count reached, time budget, or a failed cycle)"/>
+      </Fallback>
+      <Excavate name="Stow the mechanism" mode="stow"/>
+      <Log name="Done" message="MISSION COMPLETE - holding position"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="A1_LeaveStart">
+    <Sequence name="A1: leave the start square (5 pts)">
+      <RetryUntilSuccessful name="Drive out and check, twice" num_attempts="2">
+        <Sequence name="Drive out, then check">
+          <RetryUntilSuccessful num_attempts="3">
+            <NavigateTo name="Drive out of the start square" pose="start_exit"/>
+          </RetryUntilSuccessful>
+          <RoverInZone name="Whole rover outside the start square?" zone="start" mode="none"/>
+        </Sequence>
+      </RetryUntilSuccessful>
+      <ActivityDone name="Score A1" id="A1" activity="Left the start area autonomously" points="5"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="A2_CrossObstacleZone">
+    <Sequence name="A2: through the OZ into the RAZ (15 pts)">
+      <Fallback name="Reach a dig site in the RAZ">
+        <RetryUntilSuccessful num_attempts="2">
+          <NavigateTo name="Cross the OZ to the dig site" pose="raz_dig"/>
+        </RetryUntilSuccessful>
+        <NavigateTo name="Alternative dig site" pose="raz_dig_alt"/>
+      </Fallback>
+      <RoverInZone name="Clear of the OZ, inside the RAZ?" zone="raz" mode="all"/>
+      <ActivityDone name="Score A2" id="A2" activity="Through the OZ into the RAZ autonomously" points="15"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="A3_Excavate">
+    <Sequence name="A3: excavate regolith in the RAZ (15 pts)">
+      <Fallback name="At a dig site?">
+        <RoverInZone name="Already inside the RAZ?" zone="raz" mode="all"/>
+        <Fallback name="Drive to a dig site">
+          <RetryUntilSuccessful num_attempts="2">
+            <NavigateTo name="Back through the OZ to the dig site" pose="raz_dig"/>
+          </RetryUntilSuccessful>
+          <NavigateTo name="Alternative dig site" pose="raz_dig_alt"/>
+        </Fallback>
+      </Fallback>
+      <ForceSuccess name="Position precisely (best effort)">
+        <FinalApproach name="Line up on the dig site" pose="raz_dig" tolerance_m="0.10"/>
+      </ForceSuccess>
+      <RetryUntilSuccessful num_attempts="2">
+        <Excavate name="Dig regolith" mode="dig" target_volume_cm3="{dig_volume_cm3}"/>
+      </RetryUntilSuccessful>
+      <ActivityDone name="Score A3" id="A3" activity="Regolith excavated autonomously" points="15"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="A4_DepositInBCZ">
+    <Sequence name="A4: deposit in the BCZ (15 pts)">
+      <RetryUntilSuccessful num_attempts="3">
+        <NavigateTo name="Through the OZ to the BCZ" pose="bcz_dump"/>
+      </RetryUntilSuccessful>
+      <ForceSuccess name="Position precisely (best effort)">
+        <FinalApproach name="Line up on the BCZ" pose="bcz_dump" tolerance_m="0.05"/>
+      </ForceSuccess>
+      <Excavate name="Dump into the BCZ" mode="dump"/>
+      <ActivityDone name="Score A4" id="A4" activity="Regolith deposited in the BCZ autonomously" points="15"/>
+    </Sequence>
+  </BehaviorTree>
+
+</root>

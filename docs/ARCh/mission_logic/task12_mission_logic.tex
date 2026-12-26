@@ -1,0 +1,610 @@
+% ARCh 2027 Task 12 - Excavation & Autonomy: how the mission code works.
+% Build:  pdflatex task12_mission_logic.tex   (run twice for the contents)
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tgheros}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,margin=18mm,top=20mm,bottom=20mm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,booktabs,tabularx,enumitem,titlesec,fancyhdr,pdflscape,amsmath}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz,forest}
+\usetikzlibrary{arrows.meta,positioning,calc,patterns,fit}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------- palette
+\definecolor{accent}{HTML}{FF6A00}
+\definecolor{ink}{HTML}{141416}
+\definecolor{muted}{HTML}{6B6B73}
+\definecolor{paper}{HTML}{F6F5F3}
+\definecolor{canvas}{HTML}{1B1C21}
+\definecolor{btbody}{HTML}{2A2B32}
+\definecolor{portc}{HTML}{F2B27A}
+\definecolor{edgec}{HTML}{8E8F99}
+\definecolor{ctrl}{HTML}{4A6FA5}
+\definecolor{deco}{HTML}{8B5CF6}
+\definecolor{cond}{HTML}{1F9D55}
+\definecolor{act}{HTML}{E0620A}
+\definecolor{sub}{HTML}{0E9AA7}
+\color{ink}
+
+% ---------------------------------------------------------------- headings
+\titleformat{\section}{\Large\bfseries\color{ink}}{\color{accent}\thesection}{0.6em}{}[\vspace{-1ex}{\color{accent}\rule{\linewidth}{1.2pt}}]
+\titleformat{\subsection}{\large\bfseries\color{ink}}{\color{accent}\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist{itemsep=1pt,topsep=2pt,leftmargin=14pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\scriptsize\color{muted}TEAM INTERPLANETAR \,·\, BUET MARS ROVER TEAM}
+\fancyfoot[R]{\scriptsize\color{muted}ARCh 2027 · Task 12 mission logic \quad\color{accent}\bfseries\thepage}
+
+\usepackage{url}\def\UrlBreaks{\do\/\do\_\do\.}\DeclareUrlCommand\code{\urlstyle{tt}}
+\newtcolorbox{why}[1][Why]{enhanced,breakable,colback=accent!6,colframe=accent,boxrule=0pt,leftrule=3pt,arc=0pt,
+  title={\bfseries #1},coltitle=accent,colbacktitle=accent!6,attach title to upper={\quad},fontupper=\small}
+\newtcolorbox{daybox}[1][On competition day]{enhanced,breakable,colback=ink,colframe=ink,coltext=white,arc=2pt,
+  title={\bfseries\color{accent}#1},colbacktitle=ink,fontupper=\small,boxrule=0pt}
+\newtcolorbox{note}{enhanced,breakable,colback=paper,colframe=paper,arc=2pt,fontupper=\small,boxrule=0pt}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{paper},frame=none,xleftmargin=4pt,xrightmargin=4pt,aboveskip=4pt,belowskip=4pt,
+  commentstyle=\color{muted},showstringspaces=false}
+\lstdefinestyle{term}{backgroundcolor=\color{ink},basicstyle=\ttfamily\footnotesize\color{white}}
+
+% ---------------------------------------------------------------- Groot2-style tree nodes
+% \bt{colour}{node type}{instance name}   \btp{...}{ports}: Groot2-style node boxes
+\newcommand{\btframe}[1]{!{\color{#1}\vrule width 0.8pt}}
+\newcommand{\bt}[3]{{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}\arrayrulecolor{#1}%
+  \begin{tabular}{!{\color{#1}\vrule width 0.8pt}l!{\color{#1}\vrule width 0.8pt}}\hline
+  \rowcolor{#1}{\color{white}\scriptsize\bfseries #2}\\
+  \rowcolor{btbody}{\color{white}\scriptsize #3}\\\hline\end{tabular}}}
+\newcommand{\btp}[4]{{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}\arrayrulecolor{#1}%
+  \begin{tabular}{!{\color{#1}\vrule width 0.8pt}l!{\color{#1}\vrule width 0.8pt}}\hline
+  \rowcolor{#1}{\color{white}\scriptsize\bfseries #2}\\
+  \rowcolor{btbody}{\color{white}\scriptsize #3}\\
+  \rowcolor{btbody}{\color{portc}\tiny\ttfamily\renewcommand{\arraystretch}{1}\begin{tabular}{@{}l@{}}#4\end{tabular}}\\[1pt]\hline\end{tabular}}}
+\newcommand{\btq}[4]{\if\relax\detokenize{#4}\relax\bt{#1}{#2}{#3}\else\btp{#1}{#2}{#3}{#4}\fi}
+\protected\def\pbr{\\}
+\newcommand{\SEQ}[1]{\bt{ctrl}{$\boldsymbol{\rightarrow}$\ Sequence}{#1}}
+\newcommand{\FB}[1]{\bt{ctrl}{?\ \ Fallback}{#1}}
+\newcommand{\REP}[2]{\btp{deco}{$\circlearrowright$\ Repeat}{#1}{#2}}
+\newcommand{\RETRY}[2]{\btp{deco}{$\circlearrowright$\ RetryUntilSuccessful}{#1}{#2}}
+\newcommand{\FORCE}[1]{\bt{deco}{$\checkmark$\ ForceSuccess}{#1}}
+\newcommand{\COND}[3]{\btq{cond}{$\diamond$\ #1}{#2}{#3}}
+\newcommand{\ACT}[3]{\btq{act}{$\blacktriangleright$\ #1}{#2}{#3}}
+\newcommand{\SUB}[1]{\bt{sub}{$\boxplus$\ SubTree}{#1}}
+\usepackage{amssymb}
+
+\forestset{groot/.style={for tree={inner sep=0pt,outer sep=0pt,l sep=8mm,s sep=2.5mm,
+  parent anchor=south,child anchor=north,anchor=north,
+  edge={draw=edgec,line width=0.9pt},
+  edge path={\noexpand\path[\forestoption{edge}] (!u.parent anchor) .. controls +(0,-5mm) and +(0,5mm) .. (.child anchor)\forestoption{edge label};}}}}
+
+% dark Groot2-like canvas with a dot grid
+\newtcolorbox{canvasbox}[1][]{enhanced,colback=canvas,colframe=canvas,arc=4pt,boxrule=0pt,
+  left=6pt,right=6pt,top=8pt,bottom=8pt,halign=center,
+  underlay={\begin{tcbclipinterior}\fill[pattern={Dots[distance=3.5mm,radius=0.25pt]},pattern color=white!25] (interior.south west) rectangle (interior.north east);\end{tcbclipinterior}},
+  #1}
+\usetikzlibrary{patterns.meta}
+
+\newcommand{\legend}{%
+  {\scriptsize\color{white}
+  \tikz\fill[ctrl](0,0)rectangle(2.2mm,2.2mm);~Control\quad
+  \tikz\fill[deco](0,0)rectangle(2.2mm,2.2mm);~Decorator\quad
+  \tikz\fill[cond](0,0)rectangle(2.2mm,2.2mm);~Condition\quad
+  \tikz\fill[act](0,0)rectangle(2.2mm,2.2mm);~Action\quad
+  \tikz\fill[sub](0,0)rectangle(2.2mm,2.2mm);~SubTree\quad
+  {\color{portc}\ttfamily port = value}}}
+
+\begin{document}
+
+% ================================================================= cover
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[ink] (current page.north west) rectangle ([yshift=-95mm]current page.north east);
+  \fill[accent] ([yshift=-95mm]current page.north west) rectangle ([yshift=-97mm]current page.north east);
+  \node[anchor=north west,text=accent,font=\footnotesize\bfseries,inner sep=0] at ([xshift=18mm,yshift=-22mm]current page.north west)
+    {TEAM INTERPLANETAR \,·\, BUET MARS ROVER TEAM};
+  \node[anchor=north west,text=white,font=\fontsize{30}{34}\selectfont\bfseries,inner sep=0,align=left] at ([xshift=18mm,yshift=-34mm]current page.north west)
+    {Task 12 Mission Logic};
+  \node[anchor=north west,text=white!75,font=\large,inner sep=0,align=left,text width=160mm] at ([xshift=18mm,yshift=-52mm]current page.north west)
+    {ARCh 2027 · Excavation \& Autonomy, autonomous phase.\\How the code decides what to do, how the rover knows where it is in the arena, and what to change on competition day.};
+  \node[anchor=north west,text=white!55,font=\footnotesize\ttfamily,inner sep=0] at ([xshift=18mm,yshift=-80mm]current page.north west)
+    {rover\_mission · rover\_exploration · rover\_bringup · ROS 2 Jazzy · BehaviorTree.CPP v4 · Nav2};
+\end{tikzpicture}
+\vspace*{78mm}
+
+\section*{The mission on one page}
+The rover starts in the start square at the west end of a 10\,m\,$\times$\,4\,m arena. After the first
+movement nobody may touch any control (rule 12.5.2), so the whole run is one program deciding for
+itself. It scores four autonomous activities, then repeats dig-and-dump cycles to build a berm while time allows.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l X r l@{}}
+\toprule
+\textbf{Activity} & \textbf{What the rover must do} & \textbf{Points} & \textbf{Rule}\\
+\midrule
+A1 & Leave the start square completely (whole footprint outside it) & 5 & 12.6\\
+A2 & Cross the Obstacle Zone (OZ) and stop fully inside the Regolith Acquisition Zone (RAZ) & 15 & 12.7\\
+A3 & Excavate regolith in the RAZ & 15 & 12.8\\
+A4 & Deposit it in the Berm Construction Zone (BCZ) & 15 & 12.9\\
+Berm & Repeat dig/dump cycles; only the volume inside the marked BCZ counts & --- & 12.10\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=12.5mm,y=12.5mm,font=\scriptsize]
+  % zones
+  \fill[accent!10] (6.5,-2) rectangle (10,2);
+  \fill[pattern={Lines[angle=45,distance=2.2mm,line width=0.4pt]},pattern color=muted!45] (3,-2) rectangle (6.5,2);
+  \fill[ctrl!12] (0,-2) rectangle (3,2);
+  \fill[accent!35] (0.15,1.15) rectangle (2.15,1.85);
+  \draw[accent,line width=0.6pt] (0.15,1.15) rectangle (2.15,1.85);
+  \draw[ink,dashed,line width=0.6pt] (0.25,-0.75) rectangle (1.75,0.75);
+  \draw[ink,line width=1.2pt] (0,-2) rectangle (10,2);
+  \draw[muted] (3,-2)--(3,2) (6.5,-2)--(6.5,2);
+  \node[font=\footnotesize\bfseries,text=ctrl] at (1.5,-1.65) {BCZ side};
+  \node[font=\footnotesize\bfseries,text=muted] at (4.75,-1.65) {OBSTACLE ZONE (OZ)};
+  \node[font=\footnotesize\bfseries,text=accent] at (8.25,-1.65) {REGOLITH ZONE (RAZ)};
+  \node[text=accent!60!black,font=\tiny\bfseries] at (1.15,1.5) {designated BCZ};
+  \node[anchor=south west,font=\tiny] at (0.25,-0.75) {start square};
+  % axes
+  \draw[-{Latex[length=2mm]},line width=0.8pt] (0,0)--(0.6,0) node[below right=-1pt] {$x$};
+  \draw[-{Latex[length=2mm]},line width=0.8pt] (0,0)--(0,0.6) node[above left=-1pt] {$y$};
+  \node[below left] at (0,-2) {(0,$-$2)};
+  \node[above right] at (10,2) {(10,2)};
+  % tags: x y yaw
+  \foreach \x/\y/\a/\i in {9.988/0.95/180/0, 9.988/-0.95/180/1, 2.8/1.988/270/2, 2.8/-1.988/90/3, 7.0/1.988/270/4, 7.0/-1.988/90/5, 0.012/1.2/0/6, 0.012/-1.2/0/7}{
+    \begin{scope}[shift={(\x,\y)},rotate=\a]
+      \fill[ink] (-0.05,-0.22) rectangle (0.05,0.22);
+      \draw[-{Latex[length=1.4mm]},ink] (0,0)--(0.35,0);
+      \node[font=\tiny\bfseries,fill=white,inner sep=1pt] at (0.5,0) {\i};
+    \end{scope}}
+  % route
+  \draw[accent,line width=1.3pt,-{Latex[length=2.5mm]}] (1,0) -- (3,0) -- (8,0);
+  \draw[accent!70!black,line width=1.0pt,dashed,-{Latex[length=2.5mm]}] (8,0.06) .. controls (5,0.7) and (2.5,-0.2) .. (1.15,0.5);
+  % poses
+  \foreach \x/\y/\a/\n/\p in {3/0/0/start\_exit/below, 8/0/0/raz\_dig/above, 8/-1/0/raz\_dig\_alt/below, 1.15/0.5/90/bcz\_dump/right}{
+    \fill[white,draw=ink,line width=0.7pt] (\x,\y) circle (0.07);
+    \draw[ink,line width=0.9pt,-{Latex[length=1.6mm]}] (\x,\y) -- ++(\a:0.3);
+    \node[\p=2pt,font=\tiny\ttfamily] at (\x,\y) {\n};}
+  \fill[ink] (1,0) circle (0.06);
+\end{tikzpicture}
+{\par\small\color{muted} The simulated arena (\code{arch_indoor}), in the \textbf{arena frame} the task is scored in: origin at the
+west wall centre line, $x$ along the arena, $y$ to the left. Black bars are the 8 wall AprilTags (arrow = the direction
+the printed face points). White dots are the named goal poses; the solid line is the way in (A1, A2), the dashed line one dump trip (A4).}
+\end{figure}
+
+\begin{note}
+\textbf{Seen in simulation (7 Nov 2026):} A1 at 10\,s, A2 at 24\,s, A3 at 51\,s, A4 at 94\,s, so all
+50 autonomous points within the first 1.5 minutes of the 35-minute task, then further cycles. Excavation is a
+\emph{dummy}: it only times the dig and dump (Section~\ref{sec:excavate}).
+\end{note}
+
+% ================================================================= architecture
+\newpage
+\section{How the pieces fit}
+Each box is a ROS 2 node (or a group of them). The mission node at the top does \emph{no} path planning
+of its own: it chooses \emph{where} to go and \emph{when} to dig, and hands the driving to Nav2.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={draw=#1,fill=#1!8,line width=0.8pt,rounded corners=2pt,align=center,minimum height=10mm,text width=27mm},
+  box/.default=ink, ar/.style={-{Latex[length=2mm]},line width=0.7pt,draw=muted}, lab/.style={font=\tiny\ttfamily,text=muted,fill=white,inner sep=1pt}]
+  % sensors
+  \node[box=muted] (lidar) at (0,0) {\textbf{Livox Mid-360}\\lidar + IMU};
+  \node[box=muted] (zed) at (0,-3.2) {\textbf{ZED 2i}\\colour camera};
+  % localisation / perception
+  \node[box=ctrl] (lio) at (4,0.9) {\textbf{FAST-LIO2}\\lidar-inertial odometry};
+  \node[box=ctrl] (gseg) at (4,-1.0) {\textbf{Ground segmentation}\\ground vs obstacle points};
+  \node[box=accent] (tag) at (4,-3.2) {\textbf{apriltag\_node}\\finds tags in the image};
+  \node[box=accent] (loc) at (8,-3.2) {\textbf{apriltag\_localizer}\\tags $\to$ arena frame};
+  % nav
+  \node[box=ctrl] (nav) at (8,-0.05) {\textbf{Nav2}\\costmaps · SmacPlanner2D\\Regulated Pure Pursuit};
+  \node[box=ink] (mux) at (12,-0.05) {\textbf{twist\_mux}\\picks one velocity source};
+  \node[box=ink] (drv) at (12,-3.2) {\textbf{swerve controller}\\wheels + steering};
+  % mission
+  \node[box=act,text width=40mm,minimum height=12mm] (bt) at (8,3) {\textbf{mission\_bt}\\Task 12 behaviour tree (C++)};
+  \node[box=act] (exc) at (12,3) {\textbf{excavation\_server}\\dummy today};
+  \node[box=sub] (view) at (3.2,3) {\textbf{bt\_viewer}\\:8090 · Groot2 :1667};
+  % arrows
+  \draw[ar] (lidar.east) -- (lio.west);
+  \draw[ar] (lidar) -- (gseg);
+  \draw[ar] (zed) -- (tag);
+  \draw[ar] (tag) -- node[lab,above]{tag poses (TF)} (loc);
+  \draw[ar] (lio.east) -- node[lab,above,sloped]{odom$\to$base} (nav.north west);
+  \draw[ar] (gseg.east) -- node[lab,below,sloped]{obstacles} (nav.south west);
+  \draw[ar] (nav) -- node[lab,above]{cmd\_vel\_nav} (mux);
+  \draw[ar] (mux) -- (drv);
+  \draw[ar] (bt) -- node[lab,right]{NavigateToPose} (nav);
+  \draw[ar] (bt) -- node[lab,above]{Excavate} (exc);
+  \draw[ar] (bt.east) to[out=-20,in=110] node[lab,pos=0.55,right]{cmd\_vel\_mission} (mux.north);
+  \draw[ar] (loc.east) -| node[lab,pos=0.7,right]{arena$\to$map} ($(bt.south)+(1.85,0)$);
+  \draw[ar] (bt) -- node[lab,above]{/mission/bt\_status} (view);
+\end{tikzpicture}
+\end{figure}
+
+\subsection*{Who may move the wheels: twist\_mux}
+Several programs can ask for a velocity. \code{twist_mux} forwards only the highest-priority one that
+has published in the last 0.5\,s:
+
+\begin{center}\small
+\begin{tabular}{@{}llr l@{}}
+\toprule
+\textbf{Input} & \textbf{Topic} & \textbf{Priority} & \textbf{Used by}\\
+\midrule
+navigation & \code{cmd_vel_nav} & 10 & Nav2 driving to a goal\\
+mission & \code{cmd_vel_mission} & 20 & \code{FinalApproach} precise lining-up\\
+keyboard / joystick / web GUI & \code{cmd_vel_key|joy|web} & 90--110 & a human (must stay silent in the autonomous phase)\\
+e-stop lock & \code{e_stop} & 255 & blocks everything\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{why}
+Any human input automatically beats autonomy, so testing and safety need no special mode. The mission's own
+fine moves (priority 20) beat Nav2 (10), so a Nav2 goal that is still winding down cannot fight the final alignment.
+\end{why}
+
+% ================================================================= frames
+\section{Where am I? Coordinate frames}
+Every position question ("am I in the RAZ?") is asked in the \textbf{arena frame}, the organisers' schematic.
+The robot's own sensors only know how far it has moved since it switched on. Frames bridge the two:
+
+\begin{center}
+\begin{tikzpicture}[font=\small,f/.style={draw=ink,fill=white,rounded corners=2pt,line width=0.8pt,minimum width=26mm,minimum height=8mm,font=\small\bfseries\ttfamily},
+  e/.style={-{Latex[length=2mm]},line width=0.8pt},l/.style={font=\scriptsize,text=muted,align=left,anchor=west}]
+  \node[f,draw=accent,fill=accent!8] (a) at (0,0) {arena};
+  \node[f] (m) at (0,-1.3) {map};
+  \node[f] (o) at (0,-2.6) {odom};
+  \node[f] (b) at (0,-3.9) {base\_footprint};
+  \draw[e] (a)--(m); \draw[e] (m)--(o); \draw[e] (o)--(b);
+  \node[l] at (1.7,-0.65) {\textbf{apriltag\_localizer}: from the wall tags (or, with no tags, the mission\\assumes the rover started exactly at \code{start_pose_in_arena})};
+  \node[l] at (1.7,-1.95) {\textbf{SC-PGO / ScanContext}: loop closure, corrects drift when a place is revisited};
+  \node[l] at (1.7,-3.25) {\textbf{FAST-LIO2}: smooth, but starts wherever the rover was switched on and drifts};
+\end{tikzpicture}
+\end{center}
+
+\begin{why}[Loop closure and tags together]
+ScanContext keeps the map consistent (\code{map}$\to$\code{odom}); the wall tags tie that map to the scoring frame
+(\code{arena}$\to$\code{map}) and remove placement error. Exactly one node owns each TF edge:
+early in the project three nodes published \code{odom}$\to$\code{base_footprint} at once and the pose jittered unusably.
+\end{why}
+
+% ================================================================= apriltag
+\section{The AprilTag localiser}
+\textbf{File:} \code{rover_exploration/scripts/apriltag_localizer.py}, launched by \code{rover_bringup/launch/apriltag.launch.py}.
+\textbf{Output:} one transform, \code{arena}$\to$\code{map}, published at 20\,Hz.
+
+\subsection*{The idea}
+An AprilTag is a printed square of \emph{known} size at a \emph{known} place on the wall. Seen straight on it looks square;
+seen at an angle it looks like a trapezoid. From the shape the detector works out exactly where the camera is relative
+to the tag, including \emph{heading}. So a single tag is enough to place the rover in the arena.
+
+\begin{why}[Why heading matters most]
+A human puts the rover in the start square by hand (assume $\pm$10\,cm, $\pm$5\textdegree). A 5\textdegree\ heading error over
+10\,m of driving is 0.87\,m sideways, in an arena 4\,m wide. The BCZ is 0.7\,m wide and the rover 0.82\,m: drift half a metre
+and the dumped regolith lands outside the markers and scores zero.
+\end{why}
+
+\subsection*{Step by step, for every detection}
+\begin{enumerate}[leftmargin=18pt]
+\item \textbf{Detect.} \code{apriltag_node} (family 36h11) finds tags in the ZED image and publishes each one's pose as a TF frame \code{tag_<id>}.
+\item \textbf{Reject bad reads.} Drop the detection if the id is not in the layout, if the decoder had to correct any bits
+  (\code{hamming}\,>\,0: a corrected id can be the \emph{wrong} tag), or if the black/white contrast is weak (\code{decision_margin}\,<\,30, from blur or glare).
+\item \textbf{Compute where the rover must be.} Chain the known and the measured transforms (2D: $x$, $y$, yaw):
+\[
+T_{\text{arena}\leftarrow\text{base}} = \underbrace{T_{\text{arena}\leftarrow\text{tag}}}_{\text{layout file}}\;\cdot\;\big(\underbrace{T_{\text{base}\leftarrow\text{tag}}}_{\text{camera measured}}\big)^{-1},
+\qquad
+T_{\text{arena}\leftarrow\text{map}} = T_{\text{arena}\leftarrow\text{base}}\cdot\big(\underbrace{T_{\text{map}\leftarrow\text{base}}}_{\text{FAST-LIO}}\big)^{-1}
+\]
+  The answer is just three numbers: an $x$ offset, a $y$ offset and a rotation between the rover's map and the arena.
+\item \textbf{Reject bad geometry.} Drop tags farther than 12\,m, or viewed more than 60\textdegree\ off their face (corners squashed together give poor poses).
+\item \textbf{Confirm big jumps.} If the new answer differs from the current one by more than 0.30\,m, wait for a \emph{second} detection that agrees
+  within 10\,cm before accepting it. One bad frame must not teleport the rover.
+\item \textbf{Blend.} Move the estimate 25\,\% of the way to the new answer (\code{continuous} mode), so it settles in about a second instead of
+  twitching. In \code{startup} mode it averages while parked and stops updating once the rover moves.
+\item \textbf{Publish} \code{arena}$\to$\code{map} at 20\,Hz, but only after 3 accepted detections. Status text on \code{/apriltag_localizer/status};
+  in RViz, \code{~/tag_layout} draws where each tag \emph{should} be, so any gap to the detected tag \emph{is} the error.
+\end{enumerate}
+
+\begin{note}
+\textbf{Two traps already hit and fixed.} (1) \emph{Tag size scales every distance.} Telling the detector 0.30\,m for a 0.75\,m tag makes every range
+40\,\% of the truth and the result still looks plausible. Measure the \textbf{outer edge of the black border}. (2) \emph{Frame convention.}
+\code{apriltag_ros} uses the optical convention ($+z$ out of the tag face), our layout uses $+x$ = face normal, so the code subtracts 90\textdegree;
+without it the answer was a perfectly repeatable $-89.8$\textdegree\ off.
+\end{note}
+
+\subsection*{How the mission uses it}
+\code{mission_bt} converts every zone and pose from the arena frame to the map frame \emph{at the moment it needs it}. If \code{arena}$\to$\code{map}
+exists, it uses it (log line \texttt{mission: arena frame from TF}). If not, it silently falls back to assuming the rover started exactly at
+\code{start_pose_in_arena} = (1.0, 0.0, 0\textdegree). This is why, in the log, the goal \code{start_exit} (3.0, 0) in the arena became (2.0, 0) in the map.
+
+% ================================================================= BT
+\section{The behaviour tree}
+\textbf{Files:} the tree is \code{src/ARCh/arch_missions/behavior_trees/task12_mission.xml}; the custom nodes are C++ in
+\code{src/ARCh/arch_missions/src/mission_bt.cpp} (BehaviorTree.CPP v4).
+
+\subsection*{What a behaviour tree is, in 30 seconds}
+Ten times a second the executor \emph{ticks} the root. Each node answers \textbf{SUCCESS}, \textbf{FAILURE} or \textbf{RUNNING}
+(still busy, ask again next tick). Leaves do the work; inner nodes only decide which child runs next:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l X@{}}
+\toprule
+\textcolor{ctrl}{Sequence $\rightarrow$} & Runs children left to right; stops at the first FAILURE. ``Do all of these, in order.''\\
+\textcolor{ctrl}{Fallback ?} & Tries children left to right; stops at the first SUCCESS. ``Try plan A, else plan B.''\\
+\textcolor{deco}{RetryUntilSuccessful} & Re-runs its child up to $n$ times until it succeeds.\\
+\textcolor{deco}{Repeat} & Runs its child $n$ times; fails as soon as one run fails.\\
+\textcolor{deco}{ForceSuccess} & Reports SUCCESS whatever the child did. ``Try it, but carry on either way.''\\
+\textcolor{sub}{SubTree} & A named tree used as one node, here one per scoring activity.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Our custom leaf nodes}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l l X@{}}
+\toprule
+\textrm{\textbf{Node}} & \textbf{Kind} & \textbf{What it does}\\
+\midrule
+WaitForSystem & \textcolor{act}{action} & RUNNING until Nav2's \code{bt_navigator} is ACTIVE and the rover pose resolves; then starts the 35-minute task clock.\\
+NavigateTo & \textcolor{act}{action} & Sends a Nav2 \code{NavigateToPose} goal to a named pose (\code{pose.*}, arena frame $\to$ map). Nav2 plans, avoids obstacles, drives.\\
+FinalApproach & \textcolor{act}{action} & Nav2 stops within 0.35\,m. This node then turns on the spot and creeps straight (max 0.12\,m/s) until within \code{tolerance_m} and 3\textdegree. Never sideways.\\
+Excavate & \textcolor{act}{action} & Calls the \code{excavate} action: \code{dig}, \code{dump} or \code{stow}.\\
+RoverInZone & \textcolor{cond}{condition} & Checks the 4 footprint corners against a zone: \code{all} inside, \code{any}, or \code{none}.\\
+TimeLeft & \textcolor{cond}{condition} & SUCCESS while more than \code{min_s} seconds of task time remain.\\
+ActivityDone & \textcolor{act}{action} & Records an activity's points once, on \code{/mission/status}.\\
+CycleDone, Log & \textcolor{act}{action} & Count a berm cycle; print a message.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{why}[Why a behaviour tree, and why shaped like this]
+\begin{itemize}
+\item \textbf{It reads like the score sheet.} One subtree per activity (A1--A4), so the live view tells the judges' story.
+\item \textbf{Points are verified, not assumed.} Each activity ends with a \code{RoverInZone} check before \code{ActivityDone}: ``Nav2 said
+  it arrived'' is not proof the whole footprint is in the zone.
+\item \textbf{One failure costs its points, not the mission.} A1 and A2 sit under \code{ForceSuccess}, so a failed check still lets the rover go on to dig.
+\item \textbf{Recovery is visible.} Retries and the alternative dig site are boxes in the tree, not hidden \code{if}s in a script.
+\item \textbf{Time-aware.} \code{TimeLeft} stops starting a cycle that cannot finish in the 35 minutes.
+\item \textbf{Hardware-independent.} Swapping the dummy excavator for the real mechanism does not change the tree at all.
+\end{itemize}
+\end{why}
+
+% ---------------------------------------------------------------- Groot2 diagrams
+\begin{landscape}
+\subsection*{Main tree: \texttt{Task12}}
+\begin{canvasbox}
+\begin{forest} groot
+[{\SEQ{ARCh Task 12: Excavation and Autonomy}}
+  [{\ACT{WaitForSystem}{Wait for Nav2 + localisation}{}}]
+  [{\ACT{Log}{Autonomous phase begins}{}}]
+  [{\FORCE{A1 (continue either way)}} [{\SUB{A1\_LeaveStart}}]]
+  [{\FORCE{A2 (continue either way)}} [{\SUB{A2\_CrossObstacleZone}}]]
+  [{\FB{Berm cycles while time allows}}
+     [{\REP{Up to \{cycles\} cycles}{num\_cycles = \{cycles\}}}
+        [{\SEQ{One excavation cycle}}
+           [{\COND{TimeLeft}{Time for another cycle?}{min\_s = \{cycle\_time\_s\}}}]
+           [{\SUB{A3\_Excavate}}]
+           [{\SUB{A4\_DepositInBCZ}}]
+           [{\ACT{CycleDone}{Count the cycle}{}}]]]
+     [{\ACT{Log}{Cycles finished}{}}]]
+  [{\ACT{Excavate}{Stow the mechanism}{mode = stow}}]
+  [{\ACT{Log}{Done}{}}]
+]
+\end{forest}\par\vspace{4pt}
+\legend
+\end{canvasbox}
+
+{\small Read it left to right. The berm \textbf{Fallback} is the trick: \code{Repeat} fails as soon as a cycle fails or \code{TimeLeft}
+says no; the Fallback then runs its second child (a log line) and succeeds, so the mechanism is \emph{always} stowed at the end.
+\texttt{\{cycles\}}, \texttt{\{cycle\_time\_s\}} and \texttt{\{dig\_volume\_cm3\}} are blackboard values filled from \code{task12_mission.yaml}.}
+
+\newpage
+\subsection*{Activity subtrees}
+\begin{canvasbox}
+\begin{minipage}[t]{0.42\linewidth}\centering
+{\color{white}\footnotesize\bfseries A1\_LeaveStart}\par\vspace{4pt}
+\begin{forest} groot
+[{\SEQ{A1: leave the start square (5 pts)}}
+  [{\RETRY{Drive out and check, twice}{num\_attempts = 2}}
+    [{\SEQ{Drive out, then check}}
+      [{\RETRY{Retry the drive}{num\_attempts = 3}}
+        [{\ACT{NavigateTo}{Drive out of the start square}{pose = start\_exit}}]]
+      [{\COND{RoverInZone}{Whole rover outside start?}{zone = start\pbr mode = none}}]]]
+  [{\ACT{ActivityDone}{Score A1}{id = A1\pbr points = 5}}]]
+\end{forest}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.55\linewidth}\centering
+{\color{white}\footnotesize\bfseries A2\_CrossObstacleZone}\par\vspace{4pt}
+\begin{forest} groot
+[{\SEQ{A2: through the OZ into the RAZ (15 pts)}}
+  [{\FB{Reach a dig site in the RAZ}}
+    [{\RETRY{Retry the crossing}{num\_attempts = 2}}
+      [{\ACT{NavigateTo}{Cross the OZ to the dig site}{pose = raz\_dig}}]]
+    [{\ACT{NavigateTo}{Alternative dig site}{pose = raz\_dig\_alt}}]]
+  [{\COND{RoverInZone}{Clear of OZ, inside RAZ?}{zone = raz\pbr mode = all}}]
+  [{\ACT{ActivityDone}{Score A2}{id = A2\pbr points = 15}}]]
+\end{forest}
+\end{minipage}
+\par\vspace{4pt}\legend
+\end{canvasbox}
+
+\vspace{6pt}
+\begin{canvasbox}
+\begin{minipage}[t]{0.60\linewidth}\centering
+{\color{white}\footnotesize\bfseries A3\_Excavate}\par\vspace{4pt}
+\begin{forest} groot
+[{\SEQ{A3: excavate regolith in the RAZ (15 pts)}}
+  [{\FB{At a dig site?}}
+    [{\COND{RoverInZone}{Already inside the RAZ?}{zone = raz\pbr mode = all}}]
+    [{\FB{Drive to a dig site}}
+      [{\RETRY{Retry}{num\_attempts = 2}}
+        [{\ACT{NavigateTo}{Back through the OZ}{pose = raz\_dig}}]]
+      [{\ACT{NavigateTo}{Alternative dig site}{pose = raz\_dig\_alt}}]]]
+  [{\FORCE{Position precisely}}
+    [{\ACT{FinalApproach}{Line up on the dig site}{pose = raz\_dig\pbr tolerance\_m = 0.10}}]]
+  [{\RETRY{Retry the dig}{num\_attempts = 2}}
+    [{\ACT{Excavate}{Dig regolith}{mode = dig\pbr target = \{dig\_volume\_cm3\}}}]]
+  [{\ACT{ActivityDone}{Score A3}{id = A3\pbr points = 15}}]]
+\end{forest}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.38\linewidth}\centering
+{\color{white}\footnotesize\bfseries A4\_DepositInBCZ}\par\vspace{4pt}
+\begin{forest} groot
+[{\SEQ{A4: deposit in the BCZ (15 pts)}}
+  [{\RETRY{Retry}{num\_attempts = 3}}
+    [{\ACT{NavigateTo}{Through the OZ to the BCZ}{pose = bcz\_dump}}]]
+  [{\FORCE{Position precisely}}
+    [{\ACT{FinalApproach}{Line up on the BCZ}{pose = bcz\_dump\pbr tolerance\_m = 0.05}}]]
+  [{\ACT{Excavate}{Dump into the BCZ}{mode = dump}}]
+  [{\ACT{ActivityDone}{Score A4}{id = A4\pbr points = 15}}]]
+\end{forest}
+\end{minipage}
+\par\vspace{4pt}\legend
+\end{canvasbox}
+\end{landscape}
+
+\subsection*{The subtrees in words}
+\begin{description}[leftmargin=0pt,itemsep=3pt]
+\item[A1, leave start.] Drive to \code{start_exit} (up to 3 tries), then check that \emph{no} footprint corner is still inside the start square.
+  If the check fails, do the whole thing once more. Then score 5.
+\item[A2, cross the OZ.] Drive to \code{raz_dig} (2 tries); if Nav2 cannot get there, use \code{raz_dig_alt}. Check \emph{all} four corners
+  are inside the RAZ, then score 15.
+\item[A3, dig.] On the first cycle the rover is already in the RAZ, so it skips driving. On later cycles it drives back through the OZ.
+  It lines up within 10\,cm (best effort), digs \code{dig_volume_cm3} (2 tries), then scores 15 (only once: \code{ActivityDone} ignores repeats).
+\item[A4, dump.] Drive to \code{bcz_dump}, beside the BCZ and facing it, line up to 5\,cm (the BCZ is narrower than the rover), dump, score 15.
+\end{description}
+
+\subsection*{Watching it live}
+\begin{itemize}
+\item \textbf{Browser:} \code{http://localhost:8090} (or \code{http://<jetson-ip>:8090}), the live tree with colours per state and the score card.
+\item \textbf{Groot2:} connect to port 1667 for the same tree in Groot2's monitor.
+\item \textbf{Topics:} \code{/mission/status} (JSON: phase, activities, volumes), \code{/mission/bt_status}.
+\end{itemize}
+
+% ================================================================= excavate
+\section{Excavation: the contract}\label{sec:excavate}
+The tree talks to the mechanism only through the action \code{rover_interfaces/action/Excavate}:
+
+\begin{lstlisting}
+# goal
+uint8 DIG=0  DUMP=1  STOW=2
+uint8   mode
+float32 target_volume_cm3   # DIG: stop when this much is held (0 = default)
+float32 timeout_s           # 0 = server default
+# result:   bool success, float32 volume_cm3, string message
+# feedback: float32 progress (0..1), float32 volume_cm3, string phase
+\end{lstlisting}
+
+\textbf{Today:} \code{excavation_server.py} is a dummy. It moves nothing, it only walks through
+\emph{lowering $\to$ digging $\to$ lifting} (150\,cm\textsuperscript{3}/s) and \emph{positioning $\to$ dumping} in time, so the
+whole mission can be tested. Set \code{fail_every_nth_dig} to exercise the retry paths.
+
+\textbf{For the real rover:} write the mechanism driver as an action server named \code{excavate} with this same type, launch the mission with
+\code{excavation:=external}, and the tree is unchanged. If the scoop makes the rover longer, update \code{footprint_half} and the Nav2 footprint.
+
+% ================================================================= competition day
+\section{Competition day}
+\subsection{What to change, and where}
+At on-site registration the organisers hand out the arena schematic with the zones and the AprilTag positions (rule 12.4.3).
+Only \textbf{two files} change; no code does.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+\textbf{File} & \textbf{Fields to fill from the schematic}\\
+\midrule
+\code{arch_missions/config/arena_tags.yaml} &
+  \code{family}; \code{tag.ids}, \code{tag.frames} (keep the \code{tag_<id>} naming), \code{tag.sizes} (\textbf{measured black border});
+  \code{tag_ids} and one \texttt{tag\_\textless{}id\textgreater{}: [x, y, z, yaw\_deg]} per tag, where yaw is the direction the printed face points; \texttt{world\_frame: map}.\\
+\addlinespace
+\code{arch_missions/config/task12_mission.yaml} &
+  \code{zone.start}, \code{zone.oz}, \code{zone.raz}, \code{zone.bcz} as \texttt{[x\_min, x\_max, y\_min, y\_max]};
+  \code{start_pose_in_arena}; the goal poses \code{pose.start_exit}, \code{raz_dig}, \code{raz_dig_alt}, \code{bcz_dump};
+  \code{cycles}, \code{cycle_time_s}, \code{dig_volume_cm3}; \code{footprint_half} if the rover changed.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{why}[How to choose the goal poses]
+Nav2 may stop up to 0.35\,m short of a goal (\code{xy_goal_tolerance}) and the rover's half-length is 0.53\,m. So put a goal at least
+$0.35 + 0.53 = 0.88$\,m past the zone edge it must clear. Example: OZ ends at $x = 6.5$, so \code{raz_dig} needs $x \geq 7.38$; we use 8.0.
+Leaving start: start square ends at 1.75, so \code{start_exit} needs $x \geq 2.63$; we use 3.0. Keep \code{raz_dig_alt} clear of known obstacles.
+\end{why}
+
+\subsection{Order of work on the day}
+\begin{daybox}[Registration (schematic arrives)]
+\begin{enumerate}[leftmargin=14pt]
+\item Photograph the schematic. Measure one real tag's black border with a tape.
+\item Fill in the two files above. Check one tag's yaw by hand: from the start square, is the tag you see the one the layout says faces you?
+\item Rehearse in simulation if time allows (Section~\ref{sec:cmds}).
+\end{enumerate}
+\end{daybox}
+\vspace{2pt}
+\begin{daybox}[Setup time (at least 10 minutes, rule 8.9)]
+\begin{enumerate}[leftmargin=14pt]
+\item Place the rover in the start square, \textbf{still and level}: FAST-LIO finds gravity from its first IMU samples.
+\item Launch with \code{auto_start:=false} (below). Wait for \texttt{Managed nodes are active} in the Nav2 log. If it never appears: kill everything,
+  run \code{./tools/clean_dds_shm.sh}, relaunch. This is the last moment a restart is allowed.
+\item \texttt{ros2 topic echo /apriltag\_localizer/status}: a fix, roughly where you placed the rover, that has \textbf{stopped moving}.
+  Reasons \code{oblique} are normal; \code{unknown_id} or \code{hamming} mean a wrong layout or a bad print.
+\item Set camera exposure for the arena lighting. Arrange every window you want to watch; you cannot move them later.
+\end{enumerate}
+\end{daybox}
+\vspace{2pt}
+\begin{daybox}[Start, then hands off]
+\begin{enumerate}[leftmargin=14pt]
+\item Announce \textbf{hands off}, then: \texttt{ros2 service call /mission/start std\_srvs/srv/Trigger}
+\item Check the log once for \texttt{mission: arena frame from TF}. If it is missing, the mission is running on the start-pose assumption.
+\item Watch only. Each collision costs 10\,\% (12.5.2.5). If the rover leaves the arena, hit the E-STOP at once (12.5.2.6).
+\end{enumerate}
+\end{daybox}
+
+\subsection{Commands}\label{sec:cmds}
+\textbf{Real rover} (Jetson build: \code{sim:=auto} selects the real rover):
+\begin{lstlisting}[style=term]
+ros2 launch arch_missions task12_autonomy.launch.py apriltags:=true auto_start:=false
+#   + excavation:=external once the real mechanism driver serves /excavate
+ros2 service call /mission/start std_srvs/srv/Trigger      # the hands-off moment
+\end{lstlisting}
+\textbf{Rehearsal in simulation} (laptop: \code{sim:=auto} selects Gazebo):
+\begin{lstlisting}[style=term]
+ros2 launch arch_missions task12_autonomy.launch.py gz_gui:=true apriltags:=true
+\end{lstlisting}
+Launch arguments: \code{apriltags} (tag localisation, default off), \code{auto_start} (default true), \code{excavation} (\code{dummy}|\code{external}),
+\code{loop_closure} (default true), \code{rviz}, \code{viewer_port} (8090), \code{mission_params} (another YAML).
+
+\subsection{If something goes wrong}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+\toprule
+\textbf{Symptom} & \textbf{Likely cause / fix (before first motion)}\\
+\midrule
+Tree stuck on \emph{Wait for Nav2 + localisation} & Nav2 not active or no rover pose. Check the Nav2 log and \code{odom}$\to$\code{base_footprint}.\\
+Tag fix confident but wrong & Layout file: tag size (black border, not paper) or the yaw convention.\\
+No tag fix at all & Exposure, tag out of view, or ids not in \code{tag_ids}. Read the reject reasons in the status.\\
+Odom tilted, map sloped & FAST-LIO started while the rover moved. Restart with the rover still.\\
+A1/A2 check fails though the rover looks right & Zones or \code{start_pose_in_arena} mistyped, or no arena TF (start-pose fallback).\\
+Lurchy, stop-go driving & CPU saturated. Close Gazebo GUI / RViz displays you do not need.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Honest status}
+\begin{itemize}
+\item \textbf{Excavation is a dummy.} A3, A4 and berm volume need the real mechanism and its action server. Until then only A1 + A2 (20 points)
+  are real. Every extra dummy cycle drives through the OZ and risks a 10\,\% collision penalty, so consider \texttt{cycles: 1} or fewer trips on the day.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,582 @@
+{
+  "autosave": true,
+  "geometry": {
+    "wheelbase_m": 0.6,
+    "track_m": 0.5,
+    "wheel_radius_m": 0.11,
+    "use_module_positions": false,
+    "module_x": {
+      "FL": 0.3,
+      "FR": 0.3,
+      "RL": -0.3,
+      "RR": -0.3
+    },
+    "module_y": {
+      "FL": 0.25,
+      "FR": -0.25,
+      "RL": 0.25,
+      "RR": -0.25
+    },
+    "wheel_radius_override": {
+      "FL": 0.0,
+      "FR": 0.0,
+      "RL": 0.0,
+      "RR": 0.0
+    },
+    "scrub_radius_m": 0.077,
+    "ackermann_max_steer_deg": 35.0,
+    "ackermann_rear_ratio": 0.0,
+    "spin_about_centroid": true
+  },
+  "steer": {
+    "ids": {
+      "FL": 5,
+      "FR": 6,
+      "RL": 7,
+      "RR": 8
+    },
+    "invert": {
+      "FL": false,
+      "FR": false,
+      "RL": false,
+      "RR": false
+    },
+    "trim_deg": {
+      "FL": 0.0,
+      "FR": 0.0,
+      "RL": 0.0,
+      "RR": 0.0
+    },
+    "limit_deg": 90.0,
+    "min_deg": {
+      "FL": 0.0,
+      "FR": 0.0,
+      "RL": 0.0,
+      "RR": 0.0
+    },
+    "max_deg": {
+      "FL": 0.0,
+      "FR": 0.0,
+      "RL": 0.0,
+      "RR": 0.0
+    },
+    "max_rate_deg_s": 240.0,
+    "accel_deg_s2": 720.0,
+    "hysteresis_deg": 6.0,
+    "allow_mirror": true,
+    "counts_per_rev": 16384,
+    "gear_ratio": 1.0,
+    "model": "GIM6010-36",
+    "limits": {
+      "max_speed_rpm": 100.0,
+      "max_iq_A": 5.0,
+      "peak_iq_A": 20.05,
+      "accel_rpm_s": 400.0,
+      "pos_max_speed_rpm": 60.0,
+      "iq_ramp_A_s": 0.0,
+      "pos_kp": 1.0,
+      "pos_ki": 0.0001,
+      "spd_kp": 0.5,
+      "spd_ki": 0.005
+    }
+  },
+  "drive": {
+    "ids": {
+      "FL": 3,
+      "FR": 4,
+      "RL": 2,
+      "RR": 1
+    },
+    "invert": {
+      "FL": true,
+      "FR": false,
+      "RL": true,
+      "RR": false
+    },
+    "speed_scale": {
+      "FL": 1.0,
+      "FR": 1.0,
+      "RL": 1.0,
+      "RR": 1.0
+    },
+    "gear_ratio": 1.0,
+    "model": "GIM8108-9",
+    "brake_mode": "zero",
+    "limits": {
+      "max_speed_rpm": 200.0,
+      "max_iq_A": 10.0,
+      "peak_iq_A": 56.01,
+      "accel_rpm_s": 100.0,
+      "pos_max_speed_rpm": 100.0,
+      "iq_ramp_A_s": 0.0,
+      "pos_kp": 1.0,
+      "pos_ki": 0.5,
+      "spd_kp": 0.5,
+      "spd_ki": 0.005
+    }
+  },
+  "motion": {
+    "max_linear_speed_ms": 1.5,
+    "max_strafe_speed_ms": 1.2,
+    "max_yaw_rate_rads": 1.5,
+    "boost_multiplier": 2.0,
+    "slow_multiplier": 0.35,
+    "velocity_slew_time_s": 0.35,
+    "steer_hold_threshold_ms": 0.02,
+    "idle_center_delay_s": 0.6,
+    "centered_tolerance_deg": 1.5,
+    "ackermann_return_deg_s": 180.0,
+    "align_gate": "both",
+    "crab_snap_deg": 90.0
+  },
+  "safety": {
+    "watchdog_ms": 600,
+    "steer_ready_deg": 8.0,
+    "max_body_speed_ms": 1.5,
+    "max_body_omega_rads": 1.5,
+    "require_home": true,
+    "trust_driver_home": true,
+    "disable_on_motor_loss": false,
+    "auto_recover": true,
+    "auto_home_on_recover": true,
+    "recovery_settle_s": 1.0,
+    "estop_on_fault": false,
+    "temp_warn_C": 70,
+    "temp_trip_C": 0,
+    "voltage_min_V": 0.0,
+    "voltage_max_V": 0.0
+  },
+  "can": {
+    "channel": "can0",
+    "bitrate": 1000000,
+    "control_hz": 50.0,
+    "poll_hz": 5.0,
+    "poll_command": "status",
+    "offline_after_s": 1.0,
+    "tx_deadband_deg": 0.05,
+    "tx_deadband_rpm": 0.5,
+    "idle_refresh_hz": 20.0,
+    "offline_probe_hz": 2.0,
+    "disabled_refresh_hz": 5.0,
+    "tx_queue_target": 1000,
+    "tx_queue_warn_below": 100,
+    "auto_fix_tx_queue": false,
+    "one_shot": false,
+    "tx_drop_on_full": true,
+    "tx_backoff_ms": 200.0,
+    "tx_max_fps": 0.0,
+    "protocol": {
+      "tx_id_flag": 256,
+      "counts_per_rev": 16384,
+      "reset": 0,
+      "read_version": 160,
+      "read_iq": 161,
+      "read_speed": 162,
+      "read_angle": 163,
+      "read_fast": 164,
+      "read_status": 174,
+      "clear_faults": 175,
+      "read_motor_info": 176,
+      "set_home": 177,
+      "max_speed_pos": 178,
+      "max_iq": 179,
+      "iq_ramp": 180,
+      "accel": 181,
+      "pos_kp": 182,
+      "pos_ki": 183,
+      "spd_kp": 184,
+      "spd_ki": 185,
+      "torque": 192,
+      "speed": 193,
+      "pos_abs": 194,
+      "pos_rel": 195,
+      "go_home": 196,
+      "brake": 206,
+      "disable": 207
+    },
+    "log_enabled": false,
+    "log_dir": "can_logs"
+  },
+  "rc": {
+    "enabled": true,
+    "port": "/dev/serial/by-id/usb-Holybro_Pixhawk6C_2B0038001051333532333638-if00",
+    "baud": 921600,
+    "udp": "",
+    "stream_hz": 50,
+    "stale_ms": 400,
+    "pwm_floor": 800
+  },
+  "bindings": {
+    "keyboard": {
+      "drive_forward": [
+        "w",
+        "arrowup"
+      ],
+      "drive_back": [
+        "s",
+        "arrowdown"
+      ],
+      "strafe_left": [
+        "a",
+        "arrowleft"
+      ],
+      "strafe_right": [
+        "d",
+        "arrowright"
+      ],
+      "yaw_left": [
+        "q"
+      ],
+      "yaw_right": [
+        "e"
+      ],
+      "steer_left": [
+        "a",
+        "arrowleft"
+      ],
+      "steer_right": [
+        "d",
+        "arrowright"
+      ],
+      "boost": [
+        "shift"
+      ],
+      "slow": [],
+      "brake": [
+        " "
+      ],
+      "stop": [
+        "c"
+      ],
+      "estop": [
+        "x"
+      ],
+      "clear_faults": [
+        "f"
+      ],
+      "enable_toggle": [
+        "enter"
+      ],
+      "enable": [],
+      "disable": [],
+      "mode_swerve": [
+        "1"
+      ],
+      "mode_ackermann": [
+        "2"
+      ],
+      "mode_crab": [
+        "3"
+      ],
+      "mode_spin": [
+        "4"
+      ],
+      "mode_differential": [
+        "5"
+      ],
+      "mode_manual": [
+        "6"
+      ],
+      "mode_test": [
+        "7"
+      ],
+      "mode_next": [
+        "tab"
+      ],
+      "mode_prev": [],
+      "scale_up": [
+        "="
+      ],
+      "scale_down": [
+        "-"
+      ],
+      "field_toggle": [
+        "v"
+      ],
+      "recenter": [
+        "r"
+      ],
+      "home_go": [
+        "h"
+      ],
+      "wheel_next": [
+        "]"
+      ],
+      "wheel_prev": [
+        "["
+      ],
+      "zero_angle": [
+        "z"
+      ],
+      "set_home": []
+    },
+    "gamepad_enabled": true,
+    "gamepad_index": -1,
+    "axes": {
+      "axis_forward": {
+        "index": 1,
+        "invert": true,
+        "deadzone": 0.12,
+        "expo": 0.35,
+        "scale": 1.0
+      },
+      "axis_strafe": {
+        "index": 0,
+        "invert": true,
+        "deadzone": 0.12,
+        "expo": 0.35,
+        "scale": 1.0
+      },
+      "axis_yaw": {
+        "index": 2,
+        "invert": false,
+        "deadzone": 0.12,
+        "expo": 0.35,
+        "scale": 1.0
+      },
+      "axis_steer": {
+        "index": 0,
+        "invert": true,
+        "deadzone": 0.12,
+        "expo": 0.35,
+        "scale": 1.0
+      },
+      "axis_throttle": {
+        "index": 1,
+        "invert": true,
+        "deadzone": 0.12,
+        "expo": 0.35,
+        "scale": 1.0
+      }
+    },
+    "buttons": {
+      "drive_forward": [],
+      "drive_back": [],
+      "strafe_left": [],
+      "strafe_right": [],
+      "yaw_left": [],
+      "yaw_right": [],
+      "steer_left": [],
+      "steer_right": [],
+      "boost": [
+        9
+      ],
+      "slow": [
+        8
+      ],
+      "brake": [
+        0
+      ],
+      "stop": [
+        8
+      ],
+      "estop": [
+        1
+      ],
+      "clear_faults": [
+        4
+      ],
+      "enable_toggle": [
+        0
+      ],
+      "enable": [],
+      "disable": [],
+      "mode_swerve": [],
+      "mode_ackermann": [],
+      "mode_crab": [],
+      "mode_spin": [],
+      "mode_differential": [],
+      "mode_manual": [],
+      "mode_test": [],
+      "mode_next": [
+        15
+      ],
+      "mode_prev": [
+        14
+      ],
+      "scale_up": [
+        12
+      ],
+      "scale_down": [
+        13
+      ],
+      "field_toggle": [
+        3
+      ],
+      "recenter": [
+        2
+      ],
+      "home_go": [],
+      "wheel_next": [
+        5
+      ],
+      "wheel_prev": [
+        4
+      ],
+      "zero_angle": [],
+      "set_home": []
+    },
+    "rc_enabled": true,
+    "rc_axes": {
+      "axis_forward": {
+        "channel": 3,
+        "invert": false,
+        "deadzone": 0.05,
+        "expo": 0.35,
+        "scale": 1.0,
+        "min": 1000,
+        "mid": 1500,
+        "max": 2000
+      },
+      "axis_strafe": {
+        "channel": 4,
+        "invert": true,
+        "deadzone": 0.05,
+        "expo": 0.35,
+        "scale": 1.0,
+        "min": 1000,
+        "mid": 1500,
+        "max": 2000
+      },
+      "axis_yaw": {
+        "channel": 1,
+        "invert": false,
+        "deadzone": 0.05,
+        "expo": 0.35,
+        "scale": 1.0,
+        "min": 1000,
+        "mid": 1500,
+        "max": 2000
+      },
+      "axis_steer": {
+        "channel": 1,
+        "invert": true,
+        "deadzone": 0.05,
+        "expo": 0.35,
+        "scale": 1.0,
+        "min": 1000,
+        "mid": 1500,
+        "max": 2000
+      },
+      "axis_throttle": {
+        "channel": 0,
+        "invert": false,
+        "deadzone": 0.05,
+        "expo": 0.35,
+        "scale": 1.0,
+        "min": 1000,
+        "mid": 1500,
+        "max": 2000
+      }
+    },
+    "rc_buttons": {
+      "drive_forward": [],
+      "drive_back": [],
+      "strafe_left": [],
+      "strafe_right": [],
+      "yaw_left": [],
+      "yaw_right": [],
+      "steer_left": [],
+      "steer_right": [],
+      "boost": [
+        {
+          "channel": 9,
+          "lo": 1600,
+          "hi": 2200
+        }
+      ],
+      "slow": [
+        {
+          "channel": 10,
+          "lo": 1600,
+          "hi": 2200
+        }
+      ],
+      "brake": [],
+      "stop": [],
+      "estop": [],
+      "clear_faults": [
+        {
+          "channel": 8,
+          "lo": 1850,
+          "hi": 2050
+        }
+      ],
+      "enable_toggle": [
+        {
+          "channel": 7,
+          "lo": 1850,
+          "hi": 2050
+        }
+      ],
+      "enable": [],
+      "disable": [],
+      "mode_swerve": [
+        {
+          "channel": 5,
+          "lo": 900,
+          "hi": 1100
+        }
+      ],
+      "mode_ackermann": [
+        {
+          "channel": 5,
+          "lo": 1100,
+          "hi": 1300
+        }
+      ],
+      "mode_crab": [
+        {
+          "channel": 5,
+          "lo": 1300,
+          "hi": 1500
+        }
+      ],
+      "mode_spin": [
+        {
+          "channel": 5,
+          "lo": 1500,
+          "hi": 1700
+        }
+      ],
+      "mode_differential": [
+        {
+          "channel": 5,
+          "lo": 1700,
+          "hi": 1900
+        }
+      ],
+      "mode_manual": [
+        {
+          "channel": 5,
+          "lo": 1900,
+          "hi": 2100
+        }
+      ],
+      "mode_test": [],
+      "mode_next": [],
+      "mode_prev": [],
+      "scale_up": [],
+      "scale_down": [],
+      "field_toggle": [],
+      "recenter": [
+        {
+          "channel": 14,
+          "lo": 1850,
+          "hi": 2050
+        }
+      ],
+      "home_go": [],
+      "wheel_next": [],
+      "wheel_prev": [],
+      "zero_angle": [],
+      "set_home": [
+        {
+          "channel": 13,
+          "lo": 1850,
+          "hi": 2050
+        }
+      ]
+    }
+  }
+}

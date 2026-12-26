@@ -1,0 +1,11 @@
+# LIDAR bridge, in its own process: converting the Mid-360 cloud is the
+# heaviest thing the bridge does, and sharing a process with the IMU dropped
+# IMU samples. See bridge.yaml.
+
+# 3D lidar point cloud -> pc2_to_livox.py -> FAST-LIO
+- ros_topic_name: "/livox/points_raw"   # sim-only: the real driver has no raw cloud topic
+  gz_topic_name: "/livox/points"    
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS
+

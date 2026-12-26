@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>wheel_control_gui</name>
+  <version>1.0.0</version>
+  <description>
+    The Interplanetar swerve rover control server + web GUI
+    (steadywin-swerve-drive-control-system/wheel_control_gui), with a
+    ros2_control backend: the same GUI drives and inspects the rover through
+    controller_manager / steadywin_hardware instead of owning CAN itself.
+  </description>
+  <maintainer email="interplanetarjetson@gmail.com">interplanetarjetson</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>rover_bringup</exec_depend>
+  <!-- fastapi, uvicorn, python-can, pymavlink: pip (see app/README.md) -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

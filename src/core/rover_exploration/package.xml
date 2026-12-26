@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rover_exploration</name>
+  <version>1.0.0</version>
+  <description>
+    Terrain-aware frontier exploration. Finds the boundary between mapped and
+    unmapped ground in the Nav2 global costmap and drives the rover to it via
+    NavigateToPose, scoring candidates by cluster size, travel distance and
+    the terrain cost that rover_terrain_layer has already computed -- so the
+    rover prefers frontiers reachable over flat ground.
+  </description>
+  <maintainer email="2210061@me.buet.ac.bd">abdpc</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

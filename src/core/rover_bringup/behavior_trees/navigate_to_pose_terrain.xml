@@ -1,0 +1,138 @@
+
+<!--
+  This Behavior Tree replans the global path periodically at 1 Hz and it also has
+  recovery actions specific to planning / control as well as general system issues.
+  This will be continuous if a kinematically valid planner is selected.
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="6" name="NavigateRecovery">
+      <PipelineSequence name="NavigateWithReplanning">
+        <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+        <!-- 1.0 Hz, nav2's default. A lower rate was tried on the theory that
+             replanning against a scan-updated terrain costmap caused the path
+             to flip between routes. That theory was WRONG: calling the planner
+             10x from a stationary pose gave a same-pose path deviation of
+             0.027 m mean / 0.278 m max, i.e. SmacPlanner2D is deterministic.
+             The apparent instability was an artifact of measuring plan
+             midpoints while the rover was advancing. Drop this to 0.5 if
+             global-planner CPU ever becomes the constraint, but not for
+             stability reasons. -->
+        <RateController hz="1.0">
+          <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+            <!-- SmoothPath was missing. SmacPlanner2D's own internal smoother
+                 is configured but provably does nothing here: every path point
+                 landed exactly on the 0.1 m grid and every segment heading was
+                 an exact multiple of 45 deg (mean deviation from a 45-deg
+                 multiple: 0.000), i.e. raw 8-connected output. That is the
+                 source of the zigzag - one goal accumulated 1215 deg of
+                 heading change over 11.5 m. smoother_server already has
+                 simple_smoother loaded; it simply was never called. -->
+            <Sequence name="ComputeAndSmoothPath">
+              <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+              <SmoothPath unsmoothed_path="{path}" smoothed_path="{path}" smoother_id="simple_smoother"/>
+              <SmoothPath unsmoothed_path="{path}" smoothed_path="{path}" smoother_id="sg_smoother"/>
+            </Sequence>
+            <Fallback>
+              <Sequence>
+                <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+              <!-- GOAL_OUTSIDE_MAP (204): the ground layer's auto_grow enlarges
+                   the global costmap to include the goal (from /goal_pose) on
+                   its next update (1 Hz). Wait for that and plan again, instead
+                   of aborting the goal. -->
+              <Sequence>
+                <AreErrorCodesPresent error_code="{compute_path_error_code}" error_codes_to_check="204"/>
+                <Wait wait_duration="2.0"/>
+              </Sequence>
+            </Fallback>
+          </RecoveryNode>
+        </RateController>
+        <RecoveryNode number_of_retries="1" name="FollowPath">
+          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          <Sequence>
+            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+            <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+          </Sequence>
+        </RecoveryNode>
+      </PipelineSequence>
+      <Sequence>
+        <!--
+          THIS GATE DECIDES WHETHER RECOVERY RUNS AT ALL, and the two stock
+          conditions are not enough for this rover.
+
+          WouldAPlannerRecoveryHelp accepts only UNKNOWN (200), TIMEOUT (207)
+          and NO_VALID_PATH (208). It deliberately EXCLUDES START_OCCUPIED
+          (205), and stock nav2 is right to: if the robot is standing inside a
+          lethal cell, clearing a costmap does not move it and a Spin only
+          sweeps the body through whatever it is stuck against. So with 205 the
+          Fallback fails, the recovery Sequence fails with it, and the goal is
+          aborted WITHOUT THE ROUND ROBIN EVER TICKING - no CrabWalk, no
+          costmap clear, nothing.
+
+          Measured: rover trapped 0.5 m from a 0.35 m rock, planner logging
+          'failed to plan from (7.50, -1.28): "Start occupied"', goal aborted
+          in about a second, zero recovery behaviours invoked. That is exactly
+          the "drove into a costmap and now it will not take a new goal" trap.
+
+          CrabWalk is the answer nav2 does not have: it holds heading and
+          slides the holonomic base sideways along whichever of 16 probed
+          bearings is clearest, so it can leave a lethal cell without sweeping
+          the body through anything. Letting 205 through is therefore correct
+          HERE precisely because it would be wrong on a differential base.
+
+          205 only - NOT GOAL_OCCUPIED (206). If the GOAL is in an obstacle no
+          amount of sliding helps, and retrying six times would just burn the
+          clock.
+        -->
+        <Fallback>
+          <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+          <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+          <AreErrorCodesPresent error_code="{compute_path_error_code}"
+                                error_codes_to_check="205"/>
+        </Fallback>
+        <ReactiveFallback name="RecoveryFallback">
+          <GoalUpdated/>
+          <RoundRobin name="RecoveryActions">
+            <Sequence name="ClearingActions">
+              <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+              <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+            </Sequence>
+            <!--
+              NO Spin, and no BackUp. Both are deliberately absent.
+
+              Spin is a blind rotation: it sweeps the entire 0.89 x 0.74 m body
+              through whatever the rover is stuck against, so it is both the
+              riskiest recovery and the first to fail - observed as
+              "Collision Ahead - Exiting Spin" before it moved at all. On a
+              holonomic base it buys nothing that sliding does not, at
+              considerably more risk.
+
+              BackUp is a fixed straight-back move, which CrabWalk already
+              covers: 180 deg is one of the directions it probes, and it only
+              chooses backward when backward is genuinely the clearest.
+
+              So recovery is now: clear the costmaps (free, fixes a stale
+              mark), then MOVE TO A LOW-COST AREA using the swerve base - the
+              behaviour probes 16 bearings, measures how far the footprint
+              stays clear along each, and slides toward the best one while
+              holding heading. Heading held means the body sweeps no new
+              ground, which is the whole reason this works where a Spin
+              cannot.
+
+              Two attempts of increasing size, with a Wait between them so the
+              costmap can refresh from new sensor data before the second try.
+            -->
+            <CrabWalk dist_to_travel="0.60" speed="0.12"
+                      time_allowance="12.0" error_code_id="{crab_error_code}"/>
+            <Wait wait_duration="3.0"/>
+            <CrabWalk dist_to_travel="1.00" speed="0.12"
+                      time_allowance="16.0" error_code_id="{crab_error_code}"/>
+          </RoundRobin>
+        </ReactiveFallback>
+      </Sequence>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

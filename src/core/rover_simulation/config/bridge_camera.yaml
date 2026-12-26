@@ -1,0 +1,64 @@
+# CAMERA bridge, in its own process so camera traffic can never starve the
+# clock / IMU / lidar bridge (see bridge.yaml).
+#
+# Every entry is LAZY: bridged only while a ROS node subscribes. gz rendering
+# sensors also skip rendering with nobody listening, so an unused camera costs
+# neither bridge CPU nor time on the (single) sensor render thread that the
+# gpu_lidar shares. The ZED point cloud in particular has no consumer in this
+# workspace and was being converted every frame.
+# ─── 5. ZED 2i stereo depth camera ───────────────────────────────────────────
+# ROS topic names taken from the CURRENT zed-ros2-wrapper published-topics
+# table so the same consumers work against the real camera unchanged. The
+# wrapper namespaces everything under /<camera_name>/<node_name>/, which for a
+# ZED 2i launched as camera_name:=zed2i is /zed2i/zed_node/.
+#   docs.stereolabs.com/docs/integrations/ros-2/zed-stereo-node
+#
+# IMAGE TOPIC NAMES CHANGED between the ROS 1 wrapper and the ROS 2 one, and
+# the ROS 1 form is the one that shows up in most tutorials and older answers:
+#   ROS 1 (WRONG here):  rgb/image_rect_color        rgb/camera_info
+#   ROS 2 (correct):     rgb/color/rect/image        rgb/color/rect/camera_info
+# The new form encodes channel / colour model / rectification as separate path
+# segments, and camera_info sits beside its image rather than one level up.
+# Depth and point cloud kept their ROS 1 names, so depth/depth_registered,
+# depth/camera_info and point_cloud/cloud_registered below are already right.
+# gz's rgbd_camera publishes <topic>/image, /depth_image, /points and
+# /camera_info from the one sensor, so each is remapped to its ZED equivalent.
+- ros_topic_name: "/zed2i/zed_node/rgb/color/rect/image"
+  gz_topic_name: "/zed2i/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "/zed2i/zed_node/rgb/color/rect/camera_info"
+  gz_topic_name: "/zed2i/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+  lazy: true
+
+# The real wrapper publishes depth registered to the left camera, 32-bit float
+# metres, on this topic.
+- ros_topic_name: "/zed2i/zed_node/depth/depth_registered"
+  gz_topic_name: "/zed2i/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+
+# Same intrinsics as the RGB stream, because ZED depth is registered to the
+# left rectified image. Bridged a second time under the depth namespace so
+# code written against the real camera finds it where it expects.
+- ros_topic_name: "/zed2i/zed_node/depth/camera_info"
+  gz_topic_name: "/zed2i/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "/zed2i/zed_node/point_cloud/cloud_registered"
+  gz_topic_name: "/zed2i/points"
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS
+  lazy: true

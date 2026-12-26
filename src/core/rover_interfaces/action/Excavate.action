@@ -1,0 +1,24 @@
+# Excavation subsystem action - the contract between the Task 12 mission
+# behaviour tree (rover_mission) and whatever moves the regolith.
+#
+# Today it is served by rover_mission/scripts/excavation_server.py, a DUMMY
+# that only times the operation. Replace that node with the real mechanism
+# driver, keeping this interface, and the mission does not change.
+
+# ---- goal --------------------------------------------------------------
+uint8 DIG = 0          # collect regolith into the rover (rule 12.8: held above the surface)
+uint8 DUMP = 1         # release the load (rule 12.9: into the BCZ)
+uint8 STOW = 2         # mechanism to its travel position
+uint8 mode
+float32 target_volume_cm3   # DIG: stop when this much is collected (0 = mechanism default)
+float32 timeout_s           # give up after this long (0 = server default)
+---
+# ---- result ------------------------------------------------------------
+bool success
+float32 volume_cm3          # DIG: volume now held; DUMP: volume released
+string message
+---
+# ---- feedback ----------------------------------------------------------
+float32 progress            # 0..1
+float32 volume_cm3          # currently held
+string phase                # e.g. "lowering", "digging", "lifting", "dumping", "stowed"

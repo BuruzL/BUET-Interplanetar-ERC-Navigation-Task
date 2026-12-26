@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rover_bringup</name>
+  <version>1.0.0</version>
+  <description>
+    Bringup for the rover, real and simulated, from one launch file each:
+    real_bringup.launch.py (CAN drivetrain, Livox Mid-360, ZED 2i, wheel GUI)
+    and sim_bringup.launch.py (Gazebo). Same stages on both: FAST-LIO2
+    localisation, SC-PGO / ScanContext loop closure, and Nav2 with one switch
+    nav:=gseg (GSeg3D ground segmentation, default) | fdem (FastDEM) | zed
+    (ZED 2i + RTAB-Map, real only). Also AprilTag/ArUco, Foxglove and the
+    start-up monitor.
+  </description>
+  <maintainer email="rahikhan2271@gmail.com">abdpc</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rover_simulation: only sim_bringup.launch.py uses it; not built on the Jetson -->
+  <exec_depend>rover_description</exec_depend>
+  <exec_depend>rover_control</exec_depend>
+  <exec_depend>fast_lio</exec_depend>
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>aloam_velodyne</exec_depend>
+  <exec_depend>fastdem_ros2</exec_depend>
+  <exec_depend>rover_terrain_layer</exec_depend>
+  <exec_depend>rover_behaviors</exec_depend>
+  <exec_depend>rover_exploration</exec_depend>
+  <exec_depend>ground_segmentation_ros2</exec_depend>
+  <exec_depend>nav2_ground_consistency_costmap_plugin</exec_depend>
+  <exec_depend>apriltag_ros</exec_depend>
+  <exec_depend>apriltag_msgs</exec_depend>
+  <!-- optional: aruco.launch.py falls back to apriltag_ros without it -->
+  <!-- <exec_depend>aruco_opencv</exec_depend> -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>position_controllers</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>steadywin_hardware</exec_depend>
+  <exec_depend>twist_mux</exec_depend>
+  <exec_depend>robot_localization</exec_depend>
+  
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>tf2_geometry_msgs</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>nav2_util</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>foxglove_bridge</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <architecture_independent/>
+  </export>
+  <exec_depend>nav2_common</exec_depend>
+</package>

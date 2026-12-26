@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>steadywin_hardware</name>
+  <version>1.0.0</version>
+  <description>
+    ros2_control SystemInterface for Steadywin GIM-series CAN actuators
+    (GIM6010-36 steering, GIM8108-9 drive) over SocketCAN.
+  </description>
+  <maintainer email="abdkalam22@gmail.com">abulhasnat-abdullah</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>std_srvs</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

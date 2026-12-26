@@ -1,0 +1,32 @@
+# ZED 2i for the Site Preparation MAPPING run (site_prep_mapping.launch.py):
+# the camera colours the lidar map and adds dense depth near the rover
+# (rover_mission dense_map.py), so image and depth QUALITY matter more than
+# compute here - Nav2 is off during mapping, which frees the Orin's budget.
+# Same rules as zed2i_camera_only.yaml otherwise: no tracking, no TF.
+/**:
+  ros__parameters:
+    general:
+      grab_resolution: 'HD720'       # 1280x720; HD1080 is sharper but 15 fps max and 2.3x the pixels
+      grab_frame_rate: 15
+      pub_resolution: 'NATIVE'       # full 1280x720 (camera_only publishes 854x480)
+      pub_frame_rate: 10.0
+    pos_tracking:
+      pos_tracking_enabled: false
+    depth:
+      depth_mode: 'NEURAL'           # sharper edges and fewer holes than NEURAL_LIGHT
+      depth_stabilization: 0         # no temporal smoothing: it smears on a moving rover
+      min_depth: 0.4
+      max_depth: 8.0                 # dense_map uses depth <= 3.5 m; colour comes from the image
+      point_cloud_freq: 5.0
+      point_cloud_res: 'COMPACT'
+      depth_confidence: 70           # drop low-confidence (grainy) depth: 100 keeps all
+      depth_texture_conf: 90         # drop depth on textureless patches (flat sand)
+    sensors:
+      sensors_pub_rate: 50.0
+      publish_imu_tf: false
+    video:
+      best_effort_qos: true
+      # fixed exposure keeps the map's colour consistent between frames; set
+      # these on site (auto first, read the values, then fix them)
+      auto_exposure_gain: true
+      auto_whitebalance: true

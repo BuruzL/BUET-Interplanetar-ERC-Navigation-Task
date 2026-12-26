@@ -1,0 +1,30 @@
+frontier_explorer:
+  ros__parameters:
+    costmap_topic: "/global_costmap/costmap"
+    base_frame: "base_footprint"
+
+    # Cells at or above this cost are untraversable, so they are neither
+    # frontier candidates nor approach targets. 90 keeps the inflation
+    # gradient usable while excluding lethal (100) and inscribed cells.
+    max_traversable_cost: 90
+
+    # Clusters smaller than this are noise at the edge of the sensor footprint.
+    min_frontier_cells: 12
+
+    # Scoring: lower is better, score = w_distance*d - w_size*sqrt(cells)
+    #                                  + w_cost*mean_terrain_cost
+    # w_cost is what makes this terrain aware -- raise it to make the rover
+    # avoid frontiers that sit on rough or sloped ground.
+    w_distance: 1.0
+    w_size: 0.35
+    w_cost: 0.05
+
+    min_goal_distance: 1.0
+    blacklist_radius: 1.5
+    planning_period: 3.0
+
+    # A new candidate must beat the active goal by this fraction before the
+    # rover switches. Without it the rover dithers between similar frontiers.
+    switch_margin: 0.25
+
+    publish_markers: true

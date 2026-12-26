@@ -1,0 +1,39 @@
+# ARCh 2027 Task 12 mission (mission_bt). Coordinates are in the ARENA frame,
+# i.e. the organisers' schematic (rule 12.4.3): metres, x along the arena,
+# y left. Defaults match the simulated arena (rover_simulation, arch_indoor).
+# On the day, copy the numbers from the schematic into these fields.
+mission_bt:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    # arena -> map from the AprilTag localiser (apriltag.launch.py
+    # world_frame:=map) when it is running; otherwise the start pose below
+    # (the map origin is where the rover started).
+    use_arena_tf: true
+    arena_frame: arena
+    start_pose_in_arena: [1.0, 0.0, 0.0]   # x, y, yaw_deg of the rover at start
+    footprint_half: [0.53, 0.43]           # half length, half width [m]
+
+    auto_start: true          # false: wait for ros2 service call /mission/start
+    task_time_s: 2100.0       # 35 min (rule 12.2)
+    cycles: 3                 # dig / dump cycles after A2
+    cycle_time_s: 240.0       # start another cycle only with this much time left
+    dig_volume_cm3: 2500.0    # per dig (rule 12.10.4.1: >= 2000 cm3 total for the first 15 pts)
+    groot_port: 1667          # Groot2 live monitoring (0 = off)
+
+    # zone.<name>: [x_min, x_max, y_min, y_max]
+    zone:
+      start: [0.25, 1.75, -0.75, 0.75]
+      oz:    [3.0, 6.5, -2.0, 2.0]
+      raz:   [6.5, 10.0, -2.0, 2.0]
+      bcz:   [0.15, 2.15, 1.15, 1.85]       # 2 m x 0.7 m, striped marker sticks (rule 12.10.2)
+
+    # pose.<name>: [x, y, yaw_deg] of base_footprint
+    pose:
+      # whole rover clear of the start square even if Nav2 stops up to
+      # xy_goal_tolerance (0.35 m) short: rear edge >= 3.0 - 0.35 - 0.53 = 2.12 > 1.75
+      start_exit:  [3.00, 0.0, 0.0]
+      # whole rover clear of the OZ, in the RAZ, with the same 0.35 m margin
+      raz_dig:     [8.00, 0.0, 0.0]
+      raz_dig_alt: [8.00, -1.0, 0.0]
+      bcz_dump:    [1.15, 0.50, 90.0]       # beside the BCZ, facing it (dumps forward)

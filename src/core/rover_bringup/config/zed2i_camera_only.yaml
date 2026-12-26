@@ -1,0 +1,32 @@
+# ZED 2i as a CAMERA + DEPTH sensor in lidar mode (real_bringup zed:=true).
+# FAST-LIO / SC-PGO own odom and map, so the ZED must not track or publish TF
+# (publish_tf / publish_map_tf are also forced false by real_bringup).
+#
+# Tuned for LOW COMPUTE on the Orin NX (the lidar stack must not be starved):
+#   15 fps, NEURAL_LIGHT depth without temporal stabilisation, 10 m depth range,
+#   images + depth published at 1/1.5 resolution (854 x 480), IMU at 50 Hz.
+#   Everything is published lazily (only while something subscribes).
+/**:
+  ros__parameters:
+    general:
+      grab_frame_rate: 15            # was 60: ~4x less grab / depth / publish work
+      pub_resolution: 'CUSTOM'       # publish downscaled images + depth ...
+      pub_downscale_factor: 1.5      # ... 1280x720 -> 854x480 (ArUco: a 15 cm marker
+                                     # still ~3 m away; 1.0 = full res, 2.0 = 640x360)
+      pub_frame_rate: 10.0           # [Hz] publish (and so ArUco-detect) 10 of the 15 frames:
+                                     # detection was ~40 % of a core at 15 Hz
+    pos_tracking:
+      pos_tracking_enabled: false
+    depth:
+      depth_mode: 'NEURAL_LIGHT'     # lightest neural depth; 'NONE' = no depth at all
+      depth_stabilization: 0         # temporal smoothing off: costs GPU, smears on a moving rover
+      max_depth: 10.0                # [m] was 15: ArUco / near obstacles only
+      point_cloud_freq: 5.0          # [Hz] the cloud is built only while subscribed
+      point_cloud_res: 'COMPACT'
+    sensors:
+      sensors_pub_rate: 50.0         # [Hz] was 100: the lidar stack uses the Mid-360 IMU
+      publish_imu_tf: false          # the URDF owns the ZED frames
+    video:
+      # ARCh wrapper patch: images / depth / point cloud BEST_EFFORT, so a slow
+      # subscriber can never stall the ZED node. Subscribers use best effort.
+      best_effort_qos: true

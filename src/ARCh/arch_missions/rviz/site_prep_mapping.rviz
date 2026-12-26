@@ -1,0 +1,236 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    Splitter Ratio: 0.55
+- Class: rviz_common/Tool Properties
+  Name: Tool Properties
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Name: root
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Grid
+    Enabled: true
+    Plane Cell Count: 40
+    Cell Size: 1.0
+    Alpha: 0.2
+  - Class: rviz_default_plugins/RobotModel
+    Name: RobotModel
+    Enabled: true
+    Description Topic:
+      Value: /robot_description
+      Depth: 1
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Alpha: 1.0
+  - Class: rviz_default_plugins/TF
+    Name: TF (map/odom/base)
+    Enabled: false
+    Show Names: true
+    Show Axes: true
+    Show Arrows: false
+    Marker Scale: 0.6
+  - Class: rviz_default_plugins/PointCloud2
+    Name: LiDAR registered (odom)
+    Enabled: true
+    Topic:
+      Value: /cloud_registered
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Style: Flat Squares
+    Size (m): 0.02
+    Alpha: 1.0
+    Color Transformer: AxisColor
+    Axis: Z
+    Autocompute Value Bounds: true
+    Use Fixed Frame: true
+    Decay Time: 0.0
+    Position Transformer: XYZ
+  - Class: rviz_default_plugins/PointCloud2
+    Name: LiDAR body frame
+    Enabled: false
+    Topic:
+      Value: /cloud_registered_body
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Style: Flat Squares
+    Size (m): 0.02
+    Alpha: 1.0
+    Color Transformer: AxisColor
+    Axis: Z
+    Autocompute Value Bounds: true
+    Use Fixed Frame: true
+    Decay Time: 0.0
+    Position Transformer: XYZ
+  - Class: rviz_default_plugins/Odometry
+    Name: FAST-LIO /Odometry
+    Enabled: false
+    Topic:
+      Value: /Odometry
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Keep: 100
+    Position Tolerance: 0.2
+    Angle Tolerance: 0.2
+    Shape:
+      Alpha: 1.0
+      Color: 255; 25; 0
+      Shaft Length: 0.3
+      Shaft Radius: 0.03
+      Head Length: 0.1
+      Head Radius: 0.06
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Cube estimates
+    Namespaces: {}
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /cube_detector/cubes
+    Value: true
+  - Class: rviz_default_plugins/Image
+    Enabled: true
+    Name: Camera (cube view)
+    Max Value: 1.0
+    Min Value: 0.0
+    Median window: 5
+    Normalize Range: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /zed2i/zed_node/rgb/color/rect/image
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Name: SC-PGO map (loop closed)
+    Enabled: false
+    Topic:
+      Value: /aft_pgo_map
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Filter size: 10
+    Style: Flat Squares
+    Size (m): 0.03
+    Alpha: 1.0
+    Color Transformer: FlatColor
+    Color: 180; 180; 180
+    Use Fixed Frame: true
+    Decay Time: 0.0
+    Position Transformer: XYZ
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Dense map preview (lidar + ZED 2i, 10 cm)
+    Enabled: true
+    Topic:
+      Value: /dense_map
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Style: Boxes
+    Size (m): 0.05
+    Alpha: 1.0
+    Color Transformer: RGB8
+    Use Fixed Frame: true
+    Decay Time: 0.0
+    Position Transformer: XYZ
+  - Class: rviz_default_plugins/Path
+    Name: Rover path (FAST-LIO)
+    Enabled: true
+    Topic:
+      Value: /path
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+    Color: 255; 213; 79
+    Line Style: Lines
+    Line Width: 0.05
+    Alpha: 1.0
+    Buffer Length: 1
+    Head Diameter: 0.3
+    Head Length: 0.2
+    Length: 0.3
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Pose Color: 255; 85; 255
+    Pose Style: None
+    Radius: 0.03
+    Shaft Diameter: 0.1
+    Shaft Length: 0.1
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: odom
+    Frame Rate: 20
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/SetInitialPose
+    Topic:
+      Value: /initialpose
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Value: /goal_pose
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+  - Class: rviz_default_plugins/PublishPoint
+    Topic:
+      Value: /clicked_point
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Filter size: 10
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 20.0
+      Pitch: 0.85
+      Yaw: 3.05
+      Focal Point:
+        X: 0.0
+        Y: 0.0
+        Z: 0.0
+      Target Frame: base_footprint
+    Saved: null
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1000
+  Width: 1750
+  Hide Left Dock: false
+  Hide Right Dock: true

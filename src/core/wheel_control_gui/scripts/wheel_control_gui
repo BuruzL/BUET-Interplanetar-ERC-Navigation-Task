@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""ros2 run wheel_control_gui wheel_control_gui [main.py args...]
+
+Runs the GUI's main.py from this package's share directory. The live config
+is kept OUTSIDE the install tree, in ~/.config/wheel_control_gui/
+config.local.json (override with --config or $WHEEL_CONTROL_GUI_CONFIG),
+seeded from the packaged config.local.json the first time, so the GUI's
+autosave never rewrites installed files.
+
+    ros2 run wheel_control_gui wheel_control_gui                         # direct CAN, as standalone
+    ros2 run wheel_control_gui wheel_control_gui --backend ros2_control  # start + drive ros2_control
+    ros2 run wheel_control_gui wheel_control_gui --backend ros2_control --attach   # drivetrain already up
+"""
+import os
+import shutil
+import sys
+
+from ament_index_python.packages import get_package_share_directory
+
+app = os.path.join(get_package_share_directory('wheel_control_gui'), 'app')
+args = sys.argv[1:]
+# `ros2 run` / launch append --ros-args ...; main.py has its own parser.
+if '--ros-args' in args:
+    args = args[:args.index('--ros-args')]
+# Through ROS the GUI listens on 8081, so it never collides with a
+# standalone main.py / wheel-control.service on its default 8080.
+if '--port' not in args:
+    args += ['--port', '8081']
+if '--config' not in args:
+    cfg = os.environ.get('WHEEL_CONTROL_GUI_CONFIG') or os.path.expanduser(
+        '~/.config/wheel_control_gui/config.local.json')
+    if not os.path.exists(cfg):
+        os.makedirs(os.path.dirname(cfg), exist_ok=True)
+        shutil.copyfile(os.path.realpath(os.path.join(app, 'config.local.json')), cfg)
+    args += ['--config', cfg]
+os.chdir(os.path.dirname(os.path.realpath(os.path.join(app, 'main.py'))))
+os.execv(sys.executable, [sys.executable, os.path.join(app, 'main.py'), *args])

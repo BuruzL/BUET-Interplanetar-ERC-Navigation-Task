@@ -1,0 +1,154 @@
+/**:
+    ros__parameters:
+        feature_extract_enable: false
+        # ---------------------------------------------------------------------
+        # These four were FAST-LIO's stock outdoor-driving defaults (3 / 3 /
+        # 0.5 / 0.5). They are WRONG for the ARCh arena, and measurably so.
+        #
+        # Back-to-back runs of the same mission in the 10 x 4 m crater arena,
+        # estimate compared against Gazebo ground truth at 5 Hz over ~12 m of
+        # driving (738 and 746 samples):
+        #
+        #                       stock (3/3/0.5)      these values (1/6/0.15)
+        #   mean error            0.175 m               0.010 m
+        #   p95 / max       0.205 / 0.241 m       0.036 / 0.075 m
+        #   bias (dx, dy)   -0.016, +0.174 m     -0.005, +0.001 m
+        #   tracking std          0.013 m               0.011 m
+        #   heading error          0.37 deg              0.18 deg
+        #
+        # Note the shape of the failure: tracking noise is IDENTICAL (std
+        # ~0.012 m both ways). The stock config simply registers the first
+        # scan ~17 cm wrong -- the error is already 0.180 m at t=0, before the
+        # rover has moved -- and that offset never washes out. At 0.5 m voxels
+        # a 10 x 4 m arena is quantised into roughly 20 x 8 cells, which
+        # destroys the very geometry FAST-LIO needs to lock onto. Half-metre
+        # voxels are sized for outdoor scenes hundreds of metres across.
+        #
+        # A constant 17 cm offset still passes A1/A2 (the zones are metres
+        # deep) but it is not survivable for excavation placement, for
+        # AprilTag-relative waypoints, or for clearance against obstacles when
+        # the rover half-width is only 0.412 m and each collision costs 10%
+        # (rule 12.5.2.5).
+        #
+        # COST: FAST-LIO goes from ~20% to ~37% of one laptop core. That is
+        # the one thing to re-check on the Jetson, where the real Mid-360 also
+        # delivers ~20k returns per frame against the simulator's ~10.4k, so
+        # expect roughly double again. If the Jetson cannot hold it, raise
+        # point_filter_num FIRST (it costs the least accuracy) and re-measure
+        # rather than coarsening the voxels.
+        #
+        # (Originally kept identical to the Gazebo tuning: one tuning everywhere,
+        # so what the simulator validates is what the rover actually runs.
+        # ---------------------------------------------------------------------
+        point_filter_num: 2    # indoor+outdoor (was 1): every 2nd point
+        max_iteration: 4    # indoor+outdoor (was 6): converges in 3-4
+        filter_size_surf: 0.3    # indoor+outdoor (was 0.15; indoor 0.2, outdoor 0.4-0.5)
+        filter_size_map: 0.3    # keep equal to filter_size_surf (was 0.15)
+        # 100 m, NOT the upstream default of 1000. Two reasons, both
+        # measured on this rover:
+        #
+        # 1. OVERFLOW. cube_side_length / filter_size_map is the number of
+        #    voxels per axis that a PCL VoxelGrid over the map cloud must
+        #    index: 1000 / 0.15 = 6667 per axis, and 6667^3 = 3.0e11 blows
+        #    past int32's 2.1e9 (the limit is reached at 1290 per axis).
+        #    When it overflows PCL prints "Leaf size is too small for the
+        #    input dataset" and hands back a cloud the scan matcher cannot
+        #    use, so every subsequent scan logs "No Effective Points!" and
+        #    the ESIKF is left propagating on IMU alone. Observed exactly
+        #    once, outdoors: healthy for 644 s, then 4544 straight
+        #    failures, velocity running 0.02 -> 42 -> 1021 m/s and the
+        #    position ending 60 km from the arena. It never recovers on
+        #    its own - there is no divergence detection upstream.
+        # 2. MEMORY. The local map is a cube of this side length, and at
+        #    1000 m fastlio_mapping reached 6.3 GB and got a background
+        #    task killed for low memory.
+        #
+        # 100 m is 4x the 25 x 25 m outdoor arena, so the map is never
+        # trimmed while the rover is inside it, and 100 / 0.15 = 667 per
+        # axis leaves a 2x margin on the index limit.
+        cube_side_length: 200.0    # must be >= 3 x det_range: 100 re-centred the local map EVERY scan (MOV_THRESHOLD 1.5 x 40 m > 50 m)
+        runtime_pos_log_enable: false
+        map_file_path: "./test.pcd"
+
+        common:
+            lid_topic:  "/livox/lidar"  # "/velodyne_points" for Velodyne LiDAR, "/points_raw" for Ouster LiDAR, "/livox/lidar" for Livox LiDAR
+            imu_topic:  "/livox/imu"    # Mid-360 built-in IMU from livox_ros_driver2
+            time_sync_en: false         # ONLY turn on when external time synchronization is really not possible
+            time_offset_lidar_to_imu: 0.0 # Time offset between lidar and IMU calibrated by other algorithms, e.g. LI-Init (can be found in README).
+        # This param will take effect no matter what time_sync_en is. So if the time offset is not known exactly, please set as 0.0
+
+        preprocess:
+            lidar_type: 1                # 1 for Livox serials LiDAR, 2 for Velodyne LiDAR, 3 for ouster LiDAR, 4 for any other pointcloud input
+            scan_line:  4
+            blind: 0.5
+            timestamp_unit: 3
+            scan_rate: 10
+
+        # Rover self filter (ARCh): a solid box in base_footprint around the
+        # rover body - 90 cm long, 74 cm wide, 83 cm tall (up to the lidar).
+        # Returns inside it are dropped before mapping and before any cloud is
+        # published, so FAST-LIO's map, /cloud_registered(_body), SC-PGO's map,
+        # FastDEM and the ground segmentation never contain the rover.
+        self_filter:
+            enable: true
+            box_min: [-0.45, -0.37, 0.00]   # x (rear), y (right), z (ground)
+            box_max: [ 0.45,  0.37, 0.83]   # x (front), y (left), z (lidar height)
+
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree:    360.0
+        # 40, not 100. The Mid-360 is rated 40 m at 10% reflectivity
+        # (70 m at 80%), and regolith is dark, so 40 m is the honest
+        # working figure for this rover - and it spans the whole 10 m
+        # arena several times over. 100 m told FAST-LIO to trust returns
+        # the sensor cannot actually produce.
+            det_range:     40.0
+            extrinsic_est_en:  false      # true: enable the online estimation of IMU-LiDAR extrinsic
+        # REAL rover: Mid-360 internal IMU -> lidar optical origin, per the
+        # Livox Mid-360 user manual (IMU offset 11.0, 23.29, -44.12 mm).
+        # Verify against your own unit before trusting odometry outdoors.
+            extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+            extrinsic_R: [ 1., 0., 0.,
+                            0., 1., 0.,
+                            0., 0., 1.]
+
+        frames:
+            map_frame:   "map"
+            odom_frame:  "odom"
+        # body_frame is now actually read by laserMapping.cpp and is the
+        # frame /cloud_registered_body is published in. It must match the
+        # frame /Odometry reports a pose for, or SC-PGO and FastDEM will
+        # compose a cloud and a pose that disagree by the base->imu offset.
+            body_frame:  "base_footprint"
+
+        publish:
+            path_en: true                # true: publish Path
+            effect_map_en: false         # true: publish Effects
+            map_en: false    # was true: /Laser_map, nothing on the rover uses it
+            scan_publish_en:  true       # false: close all the point cloud output
+            dense_publish_en: false      # false: low down the points number in a global-frame point clouds scan.
+            scan_bodyframe_pub_en: true  # true: output the point cloud scans in IMU-body-frame
+            tf_en: false                 # false: EKF owns odom->base_footprint (avoid multiple TF broadcasters)              
+            # Floors on the variances published with /Odometry (see laserMapping.cpp).
+            # The filter's own covariance (~4e-8 m^2) is far too small to fuse: the
+            # EKF snapped to every scan and ignored the wheels.
+            # POSITION 4e-4 m^2 = 2 cm per update. Published FAST-LIO2 accuracy
+            # on a Livox Mid-360: APE RMSE 6.0 cm mean / 5.3 cm median (TIERS,
+            # OptiTrack ground truth) and 11.2 cm over 7 UAV flights; that error
+            # ACCUMULATES, while scan-to-scan noise measured here is 2-6 mm. 2 cm
+            # lets the EKF average a few scans (~0.5 s time constant) without
+            # lagging behind FAST-LIO.
+            # ORIENTATION 1e-5 rad^2 = 0.18 deg: FAST-LIO2 heading error is
+            # ~0.03 deg/m, and measured here 0.2 deg over a 116 deg turn.
+            pose_cov_floor_position: 4.0e-4
+            pose_cov_floor_orientation: 1.0e-5
+
+        pcd_save:
+            pcd_save_en: false    # was true with interval -1: every scan kept in RAM all run; SC-PGO saves the map
+            interval: -1 
+            map_file_path: "test.pcd"
+        # how many LiDAR frames saved in each pcd file; 
+        # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.

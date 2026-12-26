@@ -1,0 +1,4 @@
+newmtl regolith
+Kd 1.000 1.000 1.000
+d 1.000
+map_Kd ../dem/regolith_diffuse.png

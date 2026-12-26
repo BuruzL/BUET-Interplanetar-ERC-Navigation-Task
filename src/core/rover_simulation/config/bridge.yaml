@@ -1,0 +1,45 @@
+# Loaded via: parameter_bridge --ros-args -p config_file:=<this file>
+#
+# CORE bridge: clock and ground truth. The IMU (bridge_imu.yaml), lidar
+# (bridge_lidar.yaml) and camera (bridge_camera.yaml) each have their own
+# bridge process. One parameter_bridge process is single-threaded,
+# and with the camera in it, it ran at 85% CPU and DROPPED ~40% of the IMU:
+# gz published /livox/imu at 195 Hz, ROS received 118 Hz. FAST-LIO integrates
+# the IMU between scans, and the missing samples showed up as a -22% forward
+# scale error and ~12% yaw error. With the camera split out the IMU still
+# arrived at only 162 Hz while this process converted the lidar cloud at 81% CPU,
+# so the lidar moved out too - and the process STILL sat at 82% CPU with the
+# IMU at 160 Hz. The load is /clock itself: gz publishes it every 2 ms physics
+# step, and each message is delivered to every node running on sim time. So
+# the IMU has a process of its own, away from the clock.
+
+# 1. Sim clock — REQUIRED for use_sim_time to work anywhere in the stack
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+# 4. Ground Truth Odometry (Optional: For debugging the EKF)
+- ros_topic_name: "/ground_truth/odom"
+  # /model/my_robot/odometry_with_covariance, which is the topic the
+  # OdometryPublisher plugin ACTUALLY publishes on.
+  #
+  # The plugin in robot_description.urdf sets <odom_topic>ground_truth</>, and
+  # gz silently ignores it: `gz topic -l` lists /ground_truth but `gz topic -i`
+  # reports an EMPTY publisher list for it, while the model-scoped
+  # .../odometry_with_covariance carries the real pose at 50 Hz. So the plugin
+  # loads and runs, and only its topic override is dropped.
+  #
+  # This bridge was previously pointed at /ground_truth and then at
+  # /model/my_robot/ground_truth, and neither ever existed - so ground truth
+  # has never actually been available in this project, silently, because a
+  # bridge with no publisher logs nothing. That matters more than it sounds:
+  # without it there is no way to measure localisation error, and FAST-LIO
+  # diverged 60 km outdoors with nothing to catch it. Verified live:
+  #   gz topic -e -t /model/my_robot/odometry_with_covariance -n 1
+  # returned (4.4949, -4.6896, 0.0208), matching `gz model -m my_robot -p`.
+  gz_topic_name: "/model/my_robot/odometry_with_covariance"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.OdometryWithCovariance"
+  direction: GZ_TO_ROS

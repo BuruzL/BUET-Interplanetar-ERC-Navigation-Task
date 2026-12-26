@@ -1,0 +1,1327 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="rover">
+  <!-- ONE description for both worlds.
+       is_sim=true  -> gz_ros2_control + the Gazebo sensor plugins below
+       is_sim=false -> steadywin_hardware over CAN, no Gazebo anywhere
+       The <gazebo> blocks (sensors, wheel contact, ground truth) are
+       emitted only when is_sim is true. -->
+  <xacro:arg name="is_sim" default="false"/>   <!-- rover_simulation/gazebo.launch.py passes is_sim:=true -->
+  <xacro:arg name="sim_camera_fov" default="1.9199"/>
+  <xacro:arg name="can_interface" default="can0"/>
+  <xacro:arg name="zero_on_activate" default="false"/>
+  <!-- Real controllers and GUI with no CAN adapter: mock_components. -->
+  <xacro:arg name="use_mock_hardware" default="false"/>
+
+
+  <!-- ================= MEASURED DRIVETRAIN GEOMETRY =================
+       Measured on the rover itself (2026-09-11). These OVERRIDE the CAD
+       export wherever the two disagree: the CAD wheel centres sat at
+       +/-0.3005 m (track 0.601 m), 103 mm narrower than the real rover.
+
+         wheel solid body radius          105.0 mm   (what the CAD models)
+         wheel radius over the treads     112.5 mm   (what touches the ground)
+         FL-FR inner face to inner face   584.15 mm
+         FL-FR outer face to outer face   824.15 mm  -> wheel width 120 mm
+         FL-FR wheel centre to centre     704.15 mm
+         FL-BL wheel centre to centre     893.22 mm  (CAD: 890.00)
+
+       The steering axis passes straight down through the wheel's rotation
+       centre, and each steering plate sits directly under its suspension
+       rocker with no lateral offset (both confirmed on the rover). So the
+       rockers are placed at the measured wheel-centre track: rocker, steering
+       axis and wheel centre all share y = +/-track/2. The CAD had the steering joint 8.5 mm inboard of the wheel
+       centre plane; that was a modelling error.
+
+       NOT measured, taken from the CAD: where the axles sit fore-aft relative
+       to base_link (the wheelbase stays centred on the rocker pivot, 73.6 mm
+       behind base_link, as in the CAD).
+
+       Every wheel frame below is placed at the wheel CENTRE. In the CAD it
+       sat on the outer face, which is why 0.369 m (the outer face) was being
+       used as the wheel position throughout the stack.
+
+       swerve_drive_controller reads all of this from robot_description at
+       configure time, so nothing needs copying into a YAML file. -->
+  <xacro:property name="wheel_radius" value="0.1125"/>
+  <xacro:property name="wheel_width" value="0.120"/>
+  <xacro:property name="wheel_track" value="0.70415"/>
+  <xacro:property name="wheelbase" value="0.89322"/>
+  <!-- Steering axis to wheel centre plane. 0: the axis is above the centre. -->
+  <xacro:property name="steer_axis_to_wheel" value="0.0"/>
+  <!-- CAD wheel mesh: radius 0.105, width 0.137, spanning one side of its
+       origin along y. Scaled to the measured wheel and re-centred. -->
+  <xacro:property name="cad_wheel_radius" value="0.105"/>
+  <xacro:property name="cad_wheel_width" value="0.137"/>
+
+  <xacro:include filename="$(find rover_description)/urdf/ros2_control.xacro"/>
+  <xacro:swerve_ros2_control is_sim="$(arg is_sim)"
+                             can_interface="$(arg can_interface)"
+                             zero_on_activate="$(arg zero_on_activate)"
+                             use_mock_hardware="$(arg use_mock_hardware)"/>
+
+
+  <link name="base_footprint"/>
+
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="-0.0425846243209965 -2.47539319042534E-06 0.0343411364228394"
+        rpy="0 0 0" />
+      <mass
+        value="3.28881705164235" />
+      <inertia
+        ixx="0.0801348289681297"
+        ixy="1.53883455963464E-06"
+        ixz="0.00598631002688133"
+        iyy="0.153009273635093"
+        iyz="-9.23294996491064E-08"
+        izz="0.22692883677298" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.035 0.035 0.04 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <!-- Elevates base_link 3cm above the footprint -->
+    <origin xyz="0 0 0.317" rpy="0 0 0"/> 
+  </joint>
+
+
+  <link
+    name="left_suspension_link">
+    <inertial>
+      <origin
+        xyz="5.54822917437478E-16 -0.0099999999999999 -0.0694587181319961"
+        rpy="0 0 0" />
+      <mass
+        value="1.06265478187723" />
+      <inertia
+        ixx="0.00062527380023011"
+        ixy="-3.24760076195485E-18"
+        ixz="1.03706541173892E-17"
+        iyy="0.114077452687201"
+        iyz="-4.63540498214204E-19"
+        izz="0.113772909777021" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/left_suspension_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.035 0.035 0.04 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/left_suspension_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_suspension_joint"
+    type="revolute">
+    <origin
+      xyz="-0.0735645089533979 ${(wheel_track/2 - steer_axis_to_wheel)} 0.045"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="left_suspension_link" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-0.26"
+      upper="0.26"
+      effort="250.0"
+      velocity="2.0" />
+    <dynamics damping="50.0" friction="1.0"/>
+  </joint>
+
+
+  <link
+    name="FL_mount_link">
+    <inertial>
+      <origin
+        xyz="-1.19099341500117E-10 0.0718161039332217 -0.105477117572239"
+        rpy="0 0 0" />
+      <mass
+        value="1.45339450705136" />
+      <inertia
+        ixx="0.00590763326193611"
+        ixy="-1.15966243385262E-12"
+        ixz="1.92841485655359E-11"
+        iyy="0.00567865668492067"
+        iyz="0.00155408976110303"
+        izz="0.00220259848128511" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FL_mount_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.650980392156863 0.619607843137255 0.588235294117647 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FL_mount_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="FL_mount_joint"
+    type="revolute">
+    <origin
+      xyz="${wheelbase/2} 0 -0.100434071104698"
+      rpy="0 0 0" />
+    <parent
+      link="left_suspension_link" />
+    <child
+      link="FL_mount_link" />
+    <axis
+      xyz="0 0 -1" />
+    <!-- Steering joint: 6 rad/s, 30 Nm (2026-10-15; was 2 rad/s, 15 Nm). The real
+         GIM steering servos measured 5.6 rad/s and swerve_drive_controller slews
+         at 5 rad/s; at 2 rad/s the simulated module fell >1 rad behind on every
+         big swing, the controller held the drive waiting for it, and the rover
+         stood still ("Failed to make progress"). Same limit on all four. -->
+    <limit
+      lower="-3.1416"
+      upper="3.1416"
+      effort="30.0"
+      velocity="6.0" />
+  </joint>
+
+
+  <link
+    name="FL_wheel_link">
+    <inertial>
+      <origin
+        xyz="2.22044604925031E-16 -0.008296 -3.19189119579733E-16"
+        rpy="0 0 0" />
+      <mass
+        value="3.04031822118871" />
+      <inertia
+        ixx="0.0129613644614321"
+        ixy="-2.08515445176801E-17"
+        ixz="-5.59904486355141E-18"
+        iyy="0.0185626847521411"
+        iyz="1.8983235568989E-17"
+        izz="0.0129613644614321" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 ${wheel_width/2} 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FL_wheel_link.STL"
+          scale="${wheel_radius/cad_wheel_radius} ${wheel_width/cad_wheel_width} ${wheel_radius/cad_wheel_radius}" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.03 0.03 0.03 1" />
+      </material>
+    </visual>
+    <collision>
+      <!-- Cylinder primitive, NOT the STL. Mesh-vs-heightmap contact in
+           gz/DART is unreliable and let the rover tunnel through the
+           marsyard terrain once it started driving. MEASURED radius
+           over the treads and width; the link origin is the wheel
+           centre, axle along Y. -->
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+      </geometry>
+    </collision>
+    </link>
+  <joint
+    name="FL_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="0 ${steer_axis_to_wheel} -0.135551362635287"
+      rpy="0 0 0" />
+    <parent
+      link="FL_mount_link" />
+    <child
+      link="FL_wheel_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      effort="25.0"
+      velocity="20.0" />  <!-- 20 rad/s = 2.25 m/s at the 0.1125 m (treaded) wheel.
+           Was 10 rad/s, but the rear wheels sit 0.636 m from centre, so a
+           combined manoeuvre needs |v| + wz*0.636 of wheel speed: even the
+           old (vx 0.7, wz 1.2) limits demanded 13.9 rad/s and silently
+           saturated on every curve. SET THIS TO YOUR REAL MOTOR LIMIT. -->
+  </joint>
+
+  
+  <link
+    name="BL_mount_link">
+    <inertial>
+      <origin
+        xyz="-1.19098730877454E-10 0.0718161039332215 -0.10547711757224"
+        rpy="0 0 0" />
+      <mass
+        value="1.45339450705137" />
+      <inertia
+        ixx="0.0059076332619361"
+        ixy="-1.15966515598164E-12"
+        ixz="1.92841584208355E-11"
+        iyy="0.00567865668492066"
+        iyz="0.00155408976110301"
+        izz="0.0022025984812851" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BL_mount_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.650980392156863 0.619607843137255 0.588235294117647 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BL_mount_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="BL_mount_joint"
+    type="revolute">
+    <origin
+      xyz="${-wheelbase/2} 0 -0.100434071104698"
+      rpy="0 0 0" />
+    <parent
+      link="left_suspension_link" />
+    <child
+      link="BL_mount_link" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="-3.1416"
+      upper="3.1416"
+      effort="30.0"
+      velocity="6.0" />
+  </joint>
+
+
+  <link
+    name="BL_wheel_link">
+    <inertial>
+      <origin
+        xyz="-2.22044604925031E-16 -0.008296 -3.05311331771918E-16"
+        rpy="0 0 0" />
+      <mass
+        value="3.04031822118871" />
+      <inertia
+        ixx="0.0129613644614321"
+        ixy="2.00359434467741E-17"
+        ixz="-6.26401561445551E-18"
+        iyy="0.0185626847521411"
+        iyz="1.96638798908523E-17"
+        izz="0.0129613644614321" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 ${wheel_width/2} 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BL_wheel_link.STL"
+          scale="${wheel_radius/cad_wheel_radius} ${wheel_width/cad_wheel_width} ${wheel_radius/cad_wheel_radius}" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.03 0.03 0.03 1" />
+      </material>
+    </visual>
+    <collision>
+      <!-- Cylinder primitive, NOT the STL. Mesh-vs-heightmap contact in
+           gz/DART is unreliable and let the rover tunnel through the
+           marsyard terrain once it started driving. MEASURED radius
+           over the treads and width; the link origin is the wheel
+           centre, axle along Y. -->
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+      </geometry>
+    </collision>
+    </link>
+  <joint
+    name="BL_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="0 ${steer_axis_to_wheel} -0.135551362635287"
+      rpy="0 0 0" />
+    <parent
+      link="BL_mount_link" />
+    <child
+      link="BL_wheel_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      effort="25.0"
+      velocity="20.0" />  <!-- 20 rad/s = 2.25 m/s at the 0.1125 m (treaded) wheel.
+           Was 10 rad/s, but the rear wheels sit 0.636 m from centre, so a
+           combined manoeuvre needs |v| + wz*0.636 of wheel speed: even the
+           old (vx 0.7, wz 1.2) limits demanded 13.9 rad/s and silently
+           saturated on every curve. SET THIS TO YOUR REAL MOTOR LIMIT. -->
+  </joint>
+
+
+  <link
+    name="right_suspension_link">
+    <inertial>
+      <origin
+        xyz="-5.75141269841096E-16 0.0099999999999999 -0.0694587181319961"
+        rpy="0 0 0" />
+      <mass
+        value="1.06265478187723" />
+      <inertia
+        ixx="0.000625273800230108"
+        ixy="-3.24678730201199E-18"
+        ixz="-1.11324422929011E-17"
+        iyy="0.114077452687201"
+        iyz="4.80110148330914E-19"
+        izz="0.113772909777021" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/right_suspension_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.035 0.035 0.04 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/right_suspension_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_suspension_joint"
+    type="revolute">
+    <origin
+      xyz="-0.0735645089533979 ${-(wheel_track/2 - steer_axis_to_wheel)} 0.045"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="right_suspension_link" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-0.26"
+      upper="0.26"
+      effort="250.0"
+      velocity="2.0"/>
+    <dynamics damping="50.0" friction="1.0"/>
+  </joint>
+
+
+  <link
+    name="FR_mount_link">
+    <inertial>
+      <origin
+        xyz="1.19098786388605E-10 -0.0718161039332219 -0.105477117572239"
+        rpy="0 0 0" />
+      <mass
+        value="1.45339450705137" />
+      <inertia
+        ixx="0.0059076332619361"
+        ixy="-1.15966503998925E-12"
+        ixz="-1.92841577462866E-11"
+        iyy="0.00567865668492066"
+        iyz="-0.00155408976110302"
+        izz="0.0022025984812851" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FR_mount_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.650980392156863 0.619607843137255 0.588235294117647 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FR_mount_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="FR_mount_joint"
+    type="revolute">
+    <origin
+      xyz="${wheelbase/2} 0 -0.100434071104698"
+      rpy="0 0 0" />
+    <parent
+      link="right_suspension_link" />
+    <child
+      link="FR_mount_link" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="-3.1416"
+      upper="3.1416"
+      effort="30.0"
+      velocity="6.0" />
+  </joint>
+
+
+  <link
+    name="FR_wheel_link">
+    <inertial>
+      <origin
+        xyz="1.11022302462516E-16 0.008296 -2.77555756156289E-16"
+        rpy="0 0 0" />
+      <mass
+        value="3.04031822118871" />
+      <inertia
+        ixx="0.0129613644614321"
+        ixy="1.81197352548942E-17"
+        ixz="-1.61465655570351E-18"
+        iyy="0.0185626847521411"
+        iyz="-1.92923072004548E-17"
+        izz="0.0129613644614321" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 ${-wheel_width/2} 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/FR_wheel_link.STL"
+          scale="${wheel_radius/cad_wheel_radius} ${wheel_width/cad_wheel_width} ${wheel_radius/cad_wheel_radius}" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.03 0.03 0.03 1" />
+      </material>
+    </visual>
+    <collision>
+      <!-- Cylinder primitive, NOT the STL. Mesh-vs-heightmap contact in
+           gz/DART is unreliable and let the rover tunnel through the
+           marsyard terrain once it started driving. MEASURED radius
+           over the treads and width; the link origin is the wheel
+           centre, axle along Y. -->
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+      </geometry>
+    </collision>
+    </link>
+  <joint
+    name="FR_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="0 ${-steer_axis_to_wheel} -0.135551362635287"
+      rpy="0 0 0" />
+    <parent
+      link="FR_mount_link" />
+    <child
+      link="FR_wheel_link" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      effort="25.0"
+      velocity="20.0" />  <!-- 20 rad/s = 2.25 m/s at the 0.1125 m (treaded) wheel.
+           Was 10 rad/s, but the rear wheels sit 0.636 m from centre, so a
+           combined manoeuvre needs |v| + wz*0.636 of wheel speed: even the
+           old (vx 0.7, wz 1.2) limits demanded 13.9 rad/s and silently
+           saturated on every curve. SET THIS TO YOUR REAL MOTOR LIMIT. -->
+  </joint>
+
+
+  <link
+    name="BR_mount_link">
+    <inertial>
+      <origin
+        xyz="1.19099341500117E-10 -0.0718161039332206 -0.10547711757224"
+        rpy="0 0 0" />
+      <mass
+        value="1.45339450705137" />
+      <inertia
+        ixx="0.0059076332619361"
+        ixy="-1.15966173901434E-12"
+        ixz="-1.92841484150386E-11"
+        iyy="0.00567865668492069"
+        iyz="-0.00155408976110299"
+        izz="0.00220259848128507" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BR_mount_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.650980392156863 0.619607843137255 0.588235294117647 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BR_mount_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="BR_mount_joint"
+    type="revolute">
+    <origin
+      xyz="${-wheelbase/2} 0 -0.100434071104698"
+      rpy="0 0 0" />
+    <parent
+      link="right_suspension_link" />
+    <child
+      link="BR_mount_link" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="-3.1416"
+      upper="3.1416"
+      effort="30.0"
+      velocity="6.0" />
+  </joint>
+
+
+  <link
+    name="BR_wheel_link">
+    <inertial>
+      <origin
+        xyz="-2.77555756156289E-16 0.008296 -2.63677968348475E-16"
+        rpy="0 0 0" />
+      <mass
+        value="3.04031822118871" />
+      <inertia
+        ixx="0.0129613644614321"
+        ixy="-2.07755038996784E-17"
+        ixz="-4.99793957194217E-18"
+        iyy="0.0185626847521411"
+        iyz="-1.9962408005107E-17"
+        izz="0.0129613644614321" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 ${-wheel_width/2} 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://rover_description/meshes/BR_wheel_link.STL"
+          scale="${wheel_radius/cad_wheel_radius} ${wheel_width/cad_wheel_width} ${wheel_radius/cad_wheel_radius}" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.03 0.03 0.03 1" />
+      </material>
+    </visual>
+    <collision>
+      <!-- Cylinder primitive, NOT the STL. Mesh-vs-heightmap contact in
+           gz/DART is unreliable and let the rover tunnel through the
+           marsyard terrain once it started driving. MEASURED radius
+           over the treads and width; the link origin is the wheel
+           centre, axle along Y. -->
+      <origin xyz="0 0 0" rpy="1.5707963 0 0" />
+      <geometry>
+        <cylinder radius="${wheel_radius}" length="${wheel_width}" />
+      </geometry>
+    </collision>
+    </link>
+  <joint
+    name="BR_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="0 ${-steer_axis_to_wheel} -0.135551362635288"
+      rpy="0 0 0" />
+    <parent
+      link="BR_mount_link" />
+    <child
+      link="BR_wheel_link" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      effort="25.0"
+      velocity="20.0" />  <!-- 20 rad/s = 2.25 m/s at the 0.1125 m (treaded) wheel.
+           Was 10 rad/s, but the rear wheels sit 0.636 m from centre, so a
+           combined manoeuvre needs |v| + wz*0.636 of wheel speed: even the
+           old (vx 0.7, wz 1.2) limits demanded 13.9 rad/s and silently
+           saturated on every curve. SET THIS TO YOUR REAL MOTOR LIMIT. -->
+  </joint>
+
+
+  <link name="livox_frame">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="4.6e-05" iyy="4.6e-05" izz="8.5e-05" ixy="0.0" iyz="0.0" ixz="-0.0"/>
+    </inertial>
+    <!-- Visual: Livox Mid-360 as built, 65 x 65 x 60 mm. In livox_frame (the
+         lidar's own axes, so the upside-down mount flips it automatically):
+         finned aluminium housing below the origin, dark optical window /
+         dome around it. The origin sits ~47 mm above the housing base (the
+         manual puts the internal IMU at z = -44 mm). -->
+    <visual>  <!-- housing -->
+      <origin xyz="0 0 -0.029" rpy="0 0 0"/>
+      <geometry><box size="0.065 0.065 0.036"/></geometry>
+      <material name="LivoxAlu"><color rgba="0.72 0.73 0.75 1.0"/></material>
+    </visual>
+    <xacro:macro name="livox_fin" params="y">
+      <visual>
+        <origin xyz="0 ${y} -0.031" rpy="0 0 0"/>
+        <geometry><box size="0.058 0.002 0.030"/></geometry>
+        <material name="LivoxAlu"/>
+      </visual>
+    </xacro:macro>
+    <xacro:livox_fin y="0.0345"/>
+    <xacro:livox_fin y="0.0375"/>
+    <xacro:livox_fin y="-0.0345"/>
+    <xacro:livox_fin y="-0.0375"/>
+    <visual>  <!-- window ring -->
+      <origin xyz="0 0 -0.006" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.031" length="0.012"/></geometry>
+      <material name="LivoxGlass"><color rgba="0.05 0.07 0.10 1.0"/></material>
+    </visual>
+    <visual>  <!-- dome -->
+      <origin xyz="0 0 0.0" rpy="0 0 0"/>
+      <geometry><sphere radius="0.0255"/></geometry>
+      <material name="LivoxGlass"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.017" rpy="0 0 0"/>
+      <geometry><box size="0.065 0.065 0.060"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="lidar_joint" type="fixed">
+    <!-- Mid-360 on a front mast, 0.513 m above base_link (0.83 m above
+         ground, measured 2026-09-30). [Historical notes below were written for
+         earlier mounts.] Upright is deliberate and is about LOCALISATION, not coverage.
+         Ray-casting the marsyard DEM from this spot:
+             Mounted UPSIDE DOWN and pitched 20 deg. The Mid-360's FOV is
+         asymmetric (-7..+52 deg, i.e. mostly upward), so inverting it aims
+         that coverage at the ground instead of the sky. Measured over the
+         full 900x32 sweep against a flat plane at this 0.667 m height:
+         Upside down and pitched -20 deg: inverting the Mid-360 aims its
+         asymmetric FOV (-7..+52 deg, mostly upward) at the ground instead of
+         the sky, and the tilt puts the coverage in front of the rover.
+         The sensor tilts; nothing downstream does. FAST-LIO's odom frame is
+         gravity-aligned and the IMU rides the same mount, so the elevation
+         map, costmaps and clouds all stay level.
+         The downward mount returns far more points, but they are a small disc
+         of near-flat ground under the rover. A plane constrains only z/roll/
+         pitch, so x/y/yaw went unobservable and FAST-LIO drifted sideways
+         (measured: 1.29 m estimated vs 1.99 m actual over an 8 s drive, with
+         y swinging +1.01, +0.13, -0.65). Long-range returns across terrain
+         relief are what constrain heading. Keep this upright.
+         REAL MOUNT: upside down, REAR (-x) facing the rover front, that
+         -x axis pitched 20 deg UP -> rpy(pi, +20deg, pi).
+         MEASURED POSITION (2026-09-30): x = 0, y = 0 in base_link, i.e. 7.4 cm
+         AHEAD of the rover centre: the mast stands at the centre (x = -0.0736)
+         and the Mid-360 hangs, upside down, under the 20-deg wedge on its top
+         (sensor_mounts_link). 0.83 m above base_footprint = 0.513 m above
+         base_link (base_link is at z 0.317).
+         If you change it, change imu_joint below identically. -->
+    <origin xyz="0.0 0.0 0.513" rpy="3.14159265 0.34906585 3.14159265"/>
+    <parent link="base_link"/>
+    <child link="livox_frame"/>
+  </joint>
+
+  <link name="imu_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="6.67e-06" ixy="0.0" ixz="0.0" iyy="6.67e-06" iyz="0.0" izz="6.67e-06"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <box size="0.02 0.02 0.01"/>
+      </geometry>
+      <material name="Red">
+        <color rgba="0.8 0.0 0.0 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.02 0.02 0.02"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <!-- imu_link models the Mid-360's INTERNAL IMU, placed where that IMU
+         physically sits inside the sensor: same orientation as livox_frame,
+         and offset per the Livox manual, which specifies the IMU position
+         IN THE LIDAR FRAME as (0.011, 0.02329, -0.04412) m: slightly
+         forward of and below the lidar origin.
+           p_imu = p_lidar + R_mount * (0.011, 0.02329, -0.04412)
+                 = (0, 0, 0.513) + R_mount * t
+                 = (-0.025427, 0.02329, 0.550697)   [R_mount = rpy(pi, +20deg, pi)]
+         Mind the direction: FAST-LIO's extrinsic_T is the LIDAR expressed in
+         the IMU frame (offset_T_L_I in p_imu = R*p_lidar + T), which is the
+         NEGATIVE of the manual's vector: [-0.011, -0.02329, 0.04412].
+         The payoff: FAST-LIO's extrinsic is IDENTICAL in sim and on the real
+         rover, with an identity extrinsic_R, so a mount change never means
+         recomputing a matrix. If lidar_joint moves, move this joint too. -->
+    <origin xyz="-0.025427 0.023290 0.550697" rpy="3.14159265 0.34906585 3.14159265"/>
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+  </joint>
+
+  <!-- ================= ZED 2i stereo depth camera =================
+       Mounted 0.09 m below the Livox on the same mast, facing forward.
+       Frame names are taken verbatim from zed_macro.urdf.xacro in
+       stereolabs/zed-ros2-wrapper, so the TF tree matches the real rover:
+       <camera_name>_camera_link / _camera_center / _left_camera_frame /
+       _left_camera_frame_optical / _right_camera_frame /
+       _right_camera_frame_optical, with camera_name = zed2i.
+       NOTE the suffix order: it is _left_camera_frame_optical, NOT
+       _left_camera_optical_frame. The latter is what the ROS 1 wrapper and
+       most other camera drivers use, so it is the natural thing to write and
+       it is wrong here - a mismatch means every TF lookup against the real
+       camera fails with "frame does not exist".
+       Real geometry: 120 mm baseline, so the left and right cameras sit
+       +/-0.06 m in Y about the centre.
+       No IMU frame or topic is modelled: the Livox's internal IMU is the one
+       FAST-LIO uses, and a second IMU would only invite confusion.
+  -->
+  <link name="zed2i_camera_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.124"/>  <!-- real ZED 2i is 124 g -->
+      <inertia ixx="1.0e-04" ixy="0.0" ixz="0.0" iyy="2.0e-05" iyz="0.0" izz="1.0e-04"/>
+    </inertial>
+    <!-- Visual: ZED 2i, 175 x 30 x 33 mm: black body with rounded ends,
+         two lenses 120 mm apart behind silver rings on the front face. -->
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.033 0.145 0.030"/></geometry>
+      <material name="ZedDark"><color rgba="0.08 0.08 0.09 1.0"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0 0.0725 0" rpy="0 ${pi / 2} 0"/>
+      <geometry><cylinder radius="0.015" length="0.033"/></geometry>
+      <material name="ZedDark"/>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.0725 0" rpy="0 ${pi / 2} 0"/>
+      <geometry><cylinder radius="0.015" length="0.033"/></geometry>
+      <material name="ZedDark"/>
+    </visual>
+    <xacro:macro name="zed_lens" params="y">
+      <visual>  <!-- ring -->
+        <origin xyz="0.0168 ${y} 0" rpy="0 ${pi / 2} 0"/>
+        <geometry><cylinder radius="0.0125" length="0.002"/></geometry>
+        <material name="ZedRing"><color rgba="0.70 0.70 0.72 1.0"/></material>
+      </visual>
+      <visual>  <!-- glass -->
+        <origin xyz="0.0176 ${y} 0" rpy="0 ${pi / 2} 0"/>
+        <geometry><cylinder radius="0.0095" length="0.002"/></geometry>
+        <material name="ZedLens"><color rgba="0.02 0.03 0.06 1.0"/></material>
+      </visual>
+    </xacro:macro>
+    <xacro:zed_lens y="0.06"/>
+    <xacro:zed_lens y="-0.06"/>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.033 0.175 0.030"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="zed2i_camera_joint" type="fixed">
+    <!-- MEASURED POSITION (2026-09-30): x = 0.095 m ahead of the lidar (base_link
+         x = 0.095), 0.673 m above base_footprint = 0.356 m above base_link. Facing forward:
+         the camera_link frame is ROS body convention (X forward, Y left, Z up);
+         the optical frames below carry the Z-forward convention. -->
+    <origin xyz="0.095 0.0 0.356" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="zed2i_camera_link"/>
+  </joint>
+
+  <link name="zed2i_camera_center"/>
+  <joint name="zed2i_camera_center_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <parent link="zed2i_camera_link"/>
+    <child link="zed2i_camera_center"/>
+  </joint>
+
+  <link name="zed2i_left_camera_frame"/>
+  <joint name="zed2i_left_camera_joint" type="fixed">
+    <origin xyz="0 0.06 0" rpy="0 0 0"/>   <!-- half of the 120 mm baseline -->
+    <parent link="zed2i_camera_center"/>
+    <child link="zed2i_left_camera_frame"/>
+  </joint>
+
+  <link name="zed2i_left_camera_frame_optical"/>
+  <joint name="zed2i_left_camera_optical_joint" type="fixed">
+    <!-- body (X fwd, Y left, Z up) -> optical (Z fwd, X right, Y down) -->
+    <origin xyz="0 0 0" rpy="-1.5707963 0 -1.5707963"/>
+    <parent link="zed2i_left_camera_frame"/>
+    <child link="zed2i_left_camera_frame_optical"/>
+  </joint>
+
+  <link name="zed2i_right_camera_frame"/>
+  <joint name="zed2i_right_camera_joint" type="fixed">
+    <origin xyz="0 -0.06 0" rpy="0 0 0"/>
+    <parent link="zed2i_camera_center"/>
+    <child link="zed2i_right_camera_frame"/>
+  </joint>
+
+  <link name="zed2i_right_camera_frame_optical"/>
+  <joint name="zed2i_right_camera_optical_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.5707963 0 -1.5707963"/>
+    <parent link="zed2i_right_camera_frame"/>
+    <child link="zed2i_right_camera_frame_optical"/>
+  </joint>
+
+  <!-- ================= Sensor supports (as built) =================
+       The structure the Mid-360 and ZED 2i are actually mounted on, so the
+       model is no longer two floating sensors. Visual only (no collision):
+       nothing touches it, and every part lies inside the lidar's 0.5 m blind
+       radius (FAST-LIO blind) and the body_mask box, so it never becomes an
+       obstacle. The gpu lidar still "sees" it, exactly like the real one.
+       Sensor frames above are the measured ones and are NOT moved by this.
+         lidar mast   carbon tube at the rover centre, orange foot on the deck;
+                      at the rover centre, orange foot on the deck, and on top a
+                      wedge (flat top, 20-deg underside) the Mid-360 hangs from
+         crossbar     steel rod under the ZED 2i, white clamps
+         side posts   two carbon posts on white deck feet holding the crossbar
+       Dimensions scaled from a photo of the rover against the ZED's 175 mm
+       width: approximate (+-2 cm) - fine for looks and self-occlusion.
+       The A2 mini teleop cameras at the crossbar ends are not modelled. -->
+  <xacro:property name="deck_z"   value="0.090"/>   <!-- deck top, base_link frame (base_link.STL) -->
+  <xacro:property name="mast_x"   value="-0.0735645"/>   <!-- rover centre (wheelbase middle) -->
+  <xacro:property name="mast_y"   value="0.0"/>      <!-- centred under the lidar -->
+  <xacro:property name="mast_top" value="0.540"/>   <!-- meets the wedge underside -->
+  <xacro:property name="bar_x"    value="0.090"/>   <!-- crossbar / posts line, ZED sits on it -->
+  <xacro:property name="bar_z"    value="0.318"/>
+  <xacro:property name="post_y"   value="0.190"/>
+  <xacro:property name="bar_half" value="0.260"/>
+
+  <link name="sensor_mounts_link">
+    <inertial>
+      <origin xyz="0 0 0.25" rpy="0 0 0"/>
+      <mass value="0.6"/>
+      <inertia ixx="0.01" ixy="0.0" ixz="0.0" iyy="0.01" iyz="0.0" izz="0.005"/>
+    </inertial>
+    <!-- lidar mast -->
+    <visual>
+      <origin xyz="${mast_x} ${mast_y} ${(deck_z + mast_top) / 2}" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.011" length="${mast_top - deck_z}"/></geometry>
+      <material name="Carbon"><color rgba="0.12 0.12 0.12 1.0"/></material>
+    </visual>
+    <visual>  <!-- orange foot on the deck -->
+      <origin xyz="${mast_x} ${mast_y} ${deck_z + 0.025}" rpy="0 0 0"/>
+      <geometry><box size="0.10 0.10 0.05"/></geometry>
+      <material name="PrintOrange"><color rgba="1.0 0.42 0.08 1.0"/></material>
+    </visual>
+    <!-- Mast-top wedge (as in the CAD): flat top, underside at 20 deg lying on
+         the Mid-360's mounting face; the lidar hangs upside down from it,
+         7.4 cm ahead of the mast. Exact prism, meshes/lidar_mast_wedge.STL,
+         already in base_link coordinates. -->
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://rover_description/meshes/lidar_mast_wedge.STL"/></geometry>
+      <material name="PrintOrange"/>
+    </visual>
+    <!-- crossbar -->
+    <visual>
+      <origin xyz="${bar_x} 0 ${bar_z}" rpy="${pi / 2} 0 0"/>
+      <geometry><cylinder radius="0.008" length="${2 * bar_half}"/></geometry>
+      <material name="Steel"><color rgba="0.62 0.63 0.66 1.0"/></material>
+    </visual>
+    <visual>  <!-- ZED clamp -->
+      <origin xyz="${bar_x} 0 ${bar_z + 0.006}" rpy="0 0 0"/>
+      <geometry><box size="0.040 0.090 0.028"/></geometry>
+      <material name="PrintWhite"><color rgba="0.93 0.93 0.91 1.0"/></material>
+    </visual>
+    <!-- side posts, their deck feet and crossbar clamps -->
+    <xacro:macro name="side_post" params="side">
+      <visual>
+        <origin xyz="${bar_x} ${side * post_y} ${(deck_z + bar_z) / 2}" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.011" length="${bar_z - deck_z}"/></geometry>
+        <material name="Carbon"/>
+      </visual>
+      <visual>
+        <origin xyz="${bar_x} ${side * post_y} ${deck_z + 0.030}" rpy="0 0 0"/>
+        <geometry><box size="0.050 0.050 0.060"/></geometry>
+        <material name="PrintWhite"/>
+      </visual>
+      <visual>
+        <origin xyz="${bar_x} ${side * post_y} ${bar_z}" rpy="0 0 0"/>
+        <geometry><box size="0.040 0.045 0.040"/></geometry>
+        <material name="PrintWhite"/>
+      </visual>
+    </xacro:macro>
+    <xacro:side_post side="1"/>
+    <xacro:side_post side="-1"/>
+  </link>
+
+  <joint name="sensor_mounts_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="sensor_mounts_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Everything below is Gazebo-only: simulated sensors, wheel contact
+       parameters and the ground-truth odometry plugin. Excluded entirely from
+       the real rover's description (is_sim:=false), not merely inert. -->
+  <xacro:if value="$(arg is_sim)">
+  <gazebo reference="livox_frame">
+    <sensor type="gpu_lidar" name="livox_lidar">
+      <gz_frame_id>livox_frame</gz_frame_id>
+      <frame_id>livox_frame</frame_id>
+      <update_rate>10.0</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <topic>/livox</topic>
+      <ray>
+        <scan>
+          <horizontal>
+            <!-- 640 x 32 = 20,480 points per scan at 10 Hz = 205k points/s,
+                 which is the real Mid-360's rated 200,000 points/s. 900 x 32
+                 gave 288k pts/s: 44% MORE data than the hardware will ever
+                 deliver, and that excess was paid five times over (bridge ->
+                 pc2_to_livox -> cloud_downsample -> FAST-LIO -> costmaps).
+                 On an 8-core laptop that overhead starved controller_server
+                 below its 20 Hz controller_frequency and the rover drove
+                 stop-go. Matching the datasheet is both cheaper AND more
+                 faithful, so the sim is no longer easier than reality. -->
+            <samples>640</samples>
+            <resolution>1.0</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+          <vertical>
+            <!-- 32, not 16: the Mid-360 FOV is -7..+52 deg, so only the bottom
+                 sixth of it strikes terrain and 16 rings returned just ~1614
+                 points per scan. A real Mid-360 puts out ~20k points/scan, so
+                 this is closer to the real sensor, not further from it. -->
+            <samples>32</samples>
+            <resolution>1.0</resolution>
+            <min_angle>-0.122173048</min_angle> <!-- -7 deg, matches real Mid-360 -->
+            <max_angle>0.907571</max_angle>      <!-- +52 deg, real Mid-360 vertical FOV -->
+          </vertical>
+        </scan>
+        <range>
+          <!-- Mid-360 datasheet: 0.1 m minimum, 40 m at 10% reflectivity
+               (70 m at 80%). 40 m spans the whole 50x50 m marsyard, which
+               also gives FAST-LIO the distant returns that constrain yaw. -->
+          <min>0.1</min>
+          <max>40.0</max>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <!-- Mid-360 range accuracy is +/-2 cm (1 sigma) at 10 m. -->
+          <stddev>0.02</stddev>
+        </noise>
+      </ray>
+    </sensor>
+  </gazebo>
+
+  <!-- Attached to zed2i_left_camera_frame (BODY convention: +X forward,
+       +Z up), NOT to the optical frame. A gz camera looks along its sensor
+       frame's +X with +Z as up; attaching it to the optical frame (+X body-
+       right, +Z body-forward) aimed it at the rover's right and rolled the
+       image 90 deg. gz_frame_id below still advertises the optical frame, so
+       the published image/depth/cloud carry the ROS optical convention that
+       the real ZED wrapper uses. -->
+  <gazebo reference="zed2i_left_camera_frame">
+    <!-- gz rgbd_camera gives image + depth_image + points + camera_info from a
+         single sensor, which is how the real ZED registers depth to the LEFT
+         camera. Hence it is attached to the left optical frame.
+         Real ZED 2i: 110 deg max HFOV, 0.3-20 m depth, HD720 at up to 60 fps.
+         Now 1280x720 @ 15 Hz. It ran at 640x360 while the simulation was CPU
+         bound, but AprilTag localisation forced the change: detection range
+         depends on angular resolution, and at 640 px the nearest wall tags
+         were out of range from the start square. See the note on <image>. -->
+    <sensor name="zed2i_depth" type="rgbd_camera">
+      <!-- zed2i_left_camera_frame, NOT the optical frame. Measured: gz emits
+           the cloud in the SENSOR's own frame, with the depth axis along +X
+           (x spanned +0.65..+15.91 m while z spanned only -0.72..+0.43).
+           ROS optical convention is Z-forward, so labelling the data optical
+           rotated it 90 deg and put 100% of the points to the rover's right.
+           NOTE this is a real gz-vs-ZED-SDK difference: the actual ZED wrapper
+           publishes Z-forward data stamped with the optical frame. Both frames
+           exist in TF, so any TF-based consumer is fine either way, but code
+           that hardcodes the optical frame AND assumes Z-forward would need a
+           converter node. -->
+      <gz_frame_id>zed2i_left_camera_frame</gz_frame_id>
+      <always_on>true</always_on>
+      <!-- 5 Hz, not 15. THIS RATE COSTS LIDAR RATE, which costs localisation.
+           gz-sim-sensors-system renders every sensor on ONE thread, so the
+           gpu_lidar queues behind this camera - and an rgbd_camera is three
+           renders per tick (colour, depth, point cloud) at 1280x720.
+           Measured with the camera at 15 Hz: the lidar achieved 3.33 Hz in SIM
+           time against its configured 10 Hz, i.e. 33%. FAST-LIO therefore got
+           a scan correction only every 300 ms and dead-reckoned on the IMU in
+           between, which showed up as the pose visibly wobbling - smooth IMU
+           drift, then a discrete snap when a scan finally arrived - and as
+           real drift, because 3x the integration window turns a 0.05 m/s^2
+           accelerometer bias into 3x the position error before it is
+           corrected.
+           5 Hz is ample for both consumers: apriltag_localizer needs range and
+           angular resolution (hence 1280x720 stays) rather than frame rate,
+           and cube_detector runs its own pipeline at 5 Hz anyway. At 0.45 m/s
+           the rover moves 9 cm between frames. -->
+      <!-- 2 Hz, was 5. gz renders EVERY sensor on ONE thread, so this 1280x720
+           RGBD camera competes directly with the gpu_lidar: measured
+           /livox/points_raw at 4.0-5.5 Hz against the 10 Hz configured for the
+           lidar, which halves FAST-LIO's correction rate and triples its IMU
+           dead-reckoning window. Rate, not resolution, is the knob to turn:
+           cube_detector fuses repeated sightings and the rover moves at
+           <= 0.45 m/s, while dropping resolution would cost detection range
+           (a 100 mm cube is only ~7 px across at 10 m even at 720p). -->
+      <update_rate>2</update_rate>
+      <visualize>false</visualize>
+      <topic>zed2i</topic>
+      <camera>
+        <horizontal_fov>$(arg sim_camera_fov)</horizontal_fov>  <!-- default 110 deg; ERC configurable -->
+        <image>
+          <!-- 1280x720, not 640x360. This is not cosmetic: AprilTag detection
+               range is set by angular resolution. At 110 deg across 640 px a
+               0.20 m tag shrinks below the ~30 px needed to decode at about
+               2.2 m, but the nearest wall tags sit 3.19 m from the start
+               square, so startup alignment would simply never see one. At
+               1280 px the limit is 4.44 m and it works - and it matches what
+               the real ZED 2i actually delivers, so thresholds tuned here
+               transfer to hardware instead of being flattered by a
+               lower-resolution sensor. Costs render time; measure the
+               real-time factor after changing it. -->
+          <width>1280</width>
+          <height>720</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.3</near>   <!-- ZED 2i minimum depth -->
+          <far>20.0</far>    <!-- usable depth range -->
+        </clip>
+        <depth_camera>
+          <clip>
+            <near>0.3</near>
+            <far>20.0</far>
+          </clip>
+        </depth_camera>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.007</stddev>
+        </noise>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <gravity>true</gravity>
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>200</update_rate> <!-- Mid-360 internal IMU runs at 200 Hz -->
+      <visualize>true</visualize>
+      <topic>/livox/imu</topic>  <!-- same topic livox_ros_driver2 publishes -->
+      <!-- Message frame_id is livox_frame, matching the real driver:
+           livox_ros_driver2 stamps BOTH /livox/lidar and /livox/imu with
+           msg_frame_id (default "livox_frame") even though the IMU sits at an
+           offset inside the sensor. The offset is handled numerically by
+           FAST-LIO's extrinsic_T, not through TF.
+           The imu_link TF frame is still published by robot_state_publisher
+           and is what FAST-LIO looks up (base_footprint -> imu_link) to place
+           the base. Safe to differ, because livox_frame and imu_link share the
+           same orientation and only angular velocity is fused from this IMU. -->
+      <gz_frame_id>livox_frame</gz_frame_id>
+      <pose>0 0 0 0 0 0</pose>
+      <!-- Without this block the simulated IMU is perfect: gyro read 1e-13
+           rad/s and there was no bias at all. That flatters every estimator
+           downstream and hides tuning problems that will appear on the real
+           rover. Values are typical for the MEMS IMU inside a Mid-360. -->
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev>
+            <bias_mean>0.0000075</bias_mean><bias_stddev>0.0000008</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev>
+            <bias_mean>0.0000075</bias_mean><bias_stddev>0.0000008</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev>
+            <bias_mean>0.0000075</bias_mean><bias_stddev>0.0000008</bias_stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev>
+            <bias_mean>0.05</bias_mean><bias_stddev>0.005</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev>
+            <bias_mean>0.05</bias_mean><bias_stddev>0.005</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev>
+            <bias_mean>0.05</bias_mean><bias_stddev>0.005</bias_stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+
+
+<gazebo reference="FL_wheel_link">
+    <mu1>1.2</mu1>
+    <mu2>1.2</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+  </gazebo>
+
+  <gazebo reference="FR_wheel_link">
+    <mu1>1.2</mu1>
+    <mu2>1.2</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+  </gazebo>
+
+  <gazebo reference="BL_wheel_link">
+    <mu1>1.2</mu1>
+    <mu2>1.2</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+  </gazebo>
+
+  <gazebo reference="BR_wheel_link">
+    <mu1>1.2</mu1>
+    <mu2>1.2</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+  </gazebo>
+
+  <gazebo reference="left_suspension_joint">
+    <springStiffness>300.0</springStiffness>
+    <springReference>0.0</springReference>
+  </gazebo>
+  <gazebo reference="right_suspension_joint">
+    <springStiffness>300.0</springStiffness>
+    <springReference>0.0</springReference>
+  </gazebo>
+
+<gazebo>
+    <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+      <publish_link_pose>true</publish_link_pose>
+      <publish_sensor_pose>true</publish_sensor_pose>
+      <publish_collision_pose>false</publish_collision_pose>
+      <publish_visual_pose>false</publish_visual_pose>
+      <publish_model_pose>true</publish_model_pose>
+      <publish_nested_model_pose>true</publish_nested_model_pose>
+      <use_pose_vector_msg>true</use_pose_vector_msg>
+      <static_publisher>true</static_publisher>
+      <static_update_frequency>1</static_update_frequency>
+    </plugin>
+  </gazebo>
+
+  <gazebo>
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_topic>ground_truth</odom_topic>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>3</dimensions>
+    </plugin>
+  </gazebo>
+  </xacro:if>
+
+
+  <!-- Chassis finish: black, slightly glossy (specular), as built. -->
+  <xacro:macro name="glossy_black" params="link">
+    <gazebo reference="${link}">
+      <visual>
+        <material>
+          <ambient>0.035 0.035 0.04 1</ambient>
+          <diffuse>0.035 0.035 0.04 1</diffuse>
+          <specular>0.45 0.45 0.45 1</specular>
+        </material>
+      </visual>
+    </gazebo>
+  </xacro:macro>
+  <xacro:glossy_black link="base_link"/>
+  <xacro:glossy_black link="left_suspension_link"/>
+  <xacro:glossy_black link="right_suspension_link"/>
+</robot>

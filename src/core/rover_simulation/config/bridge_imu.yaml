@@ -1,0 +1,12 @@
+# IMU bridge, alone: FAST-LIO integrates every sample between lidar scans, and
+# sharing a process with /clock or the lidar cloud dropped 20-40% of them.
+# See bridge.yaml.
+
+# Mid-360 IMU -> FAST-LIO and the EKF
+- ros_topic_name: "/livox/imu"
+  gz_topic_name: "/livox/imu"   # matches <topic>/livox/imu</topic> in the URDF and
+                                # the topic livox_ros_driver2 publishes on the rover
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+

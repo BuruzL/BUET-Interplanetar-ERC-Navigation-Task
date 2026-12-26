@@ -1,0 +1,399 @@
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odometry/local
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0
+    odom_topic: "/odometry/local"
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.5 # CHANGED FOR MARSYARD: Increased tolerance for minor slope slipping
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3 # CHANGED: Reduced radius to avoid false progress timeouts on steep climbs
+      movement_time_allowance: 15.0 # CHANGED: Allowed more time to climb steep inclines
+
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.20 # CHANGED: Slightly wider tolerance for slope landing stability
+      yaw_goal_tolerance: 0.10
+      stateful: true
+
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 40 # CHANGED: Increased horizon for slope anticipatory planning
+      model_dt: 0.05
+      batch_size: 2000 # CHANGED: Higher sampling for complex terrain manifolds
+      vx_std: 0.3 # CHANGED: Tighter sampling variance for stability
+      vy_std: 0.2
+      wz_std: 0.6
+      vx_max: 0.7 # CHANGED FOR MARSYARD: Reduced max speed (0.7 m/s) to maintain traction on slopes
+      vx_min: -0.2
+      vy_max: 0.2 # CHANGED FOR MARSYARD: Heavily restricted lateral sliding on slopes to prevent rollover
+      vy_min: -0.2
+      wz_max: 1.2 # CHANGED FOR MARSYARD: Smoother yaw rate control on slopes
+      iteration_count: 1
+      prune_distance: 1.5
+      transform_tolerance: 0.5
+      temperature: 0.25
+      gamma: 0.015
+      motion_model: "Omni"
+      visualize: false
+      regenerate_noises: true
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      critics:
+        - "ConstraintCritic"
+        - "CostCritic"
+        - "GoalCritic"
+        - "GoalAngleCritic"
+        - "PathAlignCritic"
+        - "PathFollowCritic"
+        - "PathAngleCritic"
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 12.0 # CHANGED: Higher path alignment weight so rover avoids side-hill traversal
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 6.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0 # CHANGED: Increased weight to prevent driving near high-cost slope edges
+        critical_cost: 300.0
+        consider_footprint: true
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0
+
+# ─── LOCAL COSTMAP: live 3D obstacle avoidance (STVL) ────────────────────────
+# Rolling window in the odom frame, so it keeps working through map->odom
+# corrections from SC-PGO. Its job is discrete obstacles the rover must not
+# hit right now; terrain traversability is the GLOBAL costmap's job.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: odom
+      robot_base_frame: base_footprint
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      transform_tolerance: 0.5
+      rolling_window: true
+      width: 6
+      height: 6
+      resolution: 0.05
+      footprint: "[[0.37305, 0.412075], [-0.52017, 0.412075], [-0.52017, -0.412075], [0.37305, -0.412075]]"
+      footprint_padding: 0.04
+      plugins: ["stvl_layer", "inflation_layer"]
+      stvl_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        # Voxels fade after 5 s rather than 15 s: on a rover that is turning,
+        # stale voxels from an earlier heading smear the local costmap.
+        voxel_decay: 5.0
+        decay_model: 0            # linear decay
+        voxel_size: 0.05
+        track_unknown_space: true
+        unknown_threshold: 15
+        mark_threshold: 0
+        update_footprint_enabled: true
+        combination_method: 1
+        origin_z: 0.0
+        publish_voxel_map: true
+        transform_tolerance: 0.3
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: lidar
+        lidar:
+          data_type: "PointCloud2"
+          # Live registered returns in the odom frame, straight from FAST-LIO.
+          # Ground-relative: obstacle_cloud.py has already filtered to
+          # 0.25-2.0 m ABOVE THE LOCAL GROUND, so the height limits below are
+          # opened up rather than re-applied in the (absolute) costmap frame.
+          topic: "/obstacle_cloud"
+          marking: true
+          clearing: true
+          obstacle_range: 8.0
+          # model_type 1 = 3D lidar (0 would be a depth-camera frustum model).
+          model_type: 1
+          vertical_fov_angle: 1.02974      # 59 deg, the Mid-360 vertical FOV
+          horizontal_fov_angle: 6.28319    # 360 deg
+          decay_acceleration: 5.0
+          # Heights are evaluated in the odom frame, whose z origin is where
+          # the rover started. 0.20 clears the ground while still catching the
+          # 0.25 m and larger rocks. On a sustained climb the upslope terrain
+          # can rise past this and be marked; the global terrain layer is the
+          # authority on terrain, so raise this if you see false positives.
+          min_obstacle_height: -10.0
+          max_obstacle_height: 10.0
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          voxel_filter: true
+          clear_after_reading: true
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        cost_scaling_factor: 6.0
+        inflation_radius: 0.8
+      always_send_full_costmap: false
+
+# ─── GLOBAL COSTMAP: terrain-aware planning from FastDEM ─────────────────────
+# The StaticLayer reads gridmap_to_costmap's slope-derived traversability grid,
+# NOT a raw elevation grid. Raw elevation would encode height, making every
+# hill lethal; the traversability grid marks a cell lethal only when the local
+# height step exceeds max_slope_deg (see fastdem_costmap.yaml).
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: map
+      robot_base_frame: base_footprint
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      transform_tolerance: 0.5
+      rolling_window: false
+      resolution: 0.1          # matches FastDEM's global map resolution
+      track_unknown_space: true
+      footprint: "[[0.37305, 0.412075], [-0.52017, 0.412075], [-0.52017, -0.412075], [0.37305, -0.412075]]"
+      footprint_padding: 0.04
+      plugins: ["terrain_layer", "stvl_layer", "inflation_layer"]
+      terrain_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        # Published by fastdem_ros2/gridmap_to_costmap (transient_local,
+        # reliable), fed from FastDEM running in global mode.
+        map_topic: "/gridmap_costmap/costmap"
+        map_subscribe_transient_local: true
+        subscribe_to_updates: false
+        # Unknown terrain stays unknown rather than lethal, so the planner may
+        # route through not-yet-mapped ground (planner allow_unknown: true).
+        trinary_costmap: true
+        unknown_cost_value: 255
+      # Same mechanism as the local costmap, which marks real 3D returns
+      # reliably, but PERSISTENT and non-rolling so it accumulates obstacles
+      # over the whole yard. The terrain layer above answers "is this slope
+      # driveable"; this answers "is there something solid here". Relying on
+      # the elevation-derived slope test alone left the global costmap either
+      # full of noise-induced false obstacles or (once gated) almost entirely
+      # unknown.
+      stvl_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        decay_model: 2            # 2 = persistent: voxels never decay
+        voxel_decay: -1.0         # ignored when persistent
+        voxel_size: 0.10          # matches the global costmap resolution
+        track_unknown_space: true
+        unknown_threshold: 15
+        mark_threshold: 0
+        update_footprint_enabled: true
+        combination_method: 1
+        origin_z: 0.0
+        publish_voxel_map: false  # 90x90 m of voxels is too much to publish
+        transform_tolerance: 0.3
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: lidar
+        lidar:
+          data_type: "PointCloud2"
+          # Ground-relative, same as the local layer.
+          topic: "/obstacle_cloud"
+          marking: true
+          clearing: true
+          obstacle_range: 10.0
+          model_type: 1
+          vertical_fov_angle: 1.02974
+          horizontal_fov_angle: 6.28319
+          decay_acceleration: 0.0
+          # Heights are in the map frame. 0.30 clears ground undulation while
+          # still catching the rocks and ArUco poles, which stand >0.25 m.
+          min_obstacle_height: -10.0
+          max_obstacle_height: 10.0
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          voxel_filter: true
+          clear_after_reading: true
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        cost_scaling_factor: 3.0
+        # 0.40 is just above the footprint's inscribed radius (0.369 m). At
+        # 0.50 inflation turned 3.5% free terrain into 0.5% free costmap,
+        # leaving the planner almost nowhere to route.
+        inflation_radius: 0.40
+      always_send_full_costmap: true
+
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 1.5 # CHANGED: Increased search tolerance for slope global path planning
+      use_astar: true
+      allow_unknown: true
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "wait", "assisted_teleop"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors::AssistedTeleop"
+    global_frame: odom
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.2
+    min_rotational_vel: 0.3
+    rotational_acc_lim: 1.5 # CHANGED FOR MARSYARD: Reduced rotational acceleration to prevent chassis tipping
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: false
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.7, 0.2, 1.2] # CHANGED: Matches MPPI limits
+    min_velocity: [-0.2, -0.2, -1.2]
+    max_accel: [1.2, 0.8, 1.5] # CHANGED FOR MARSYARD: Smooth acceleration caps to prevent pitch jerk on slopes
+    max_decel: [-1.2, -0.8, -1.5]
+    odom_topic: "/odometry/local"
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+collision_monitor:
+  ros__parameters:
+    use_sim_time: false
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_smoothed" 
+    cmd_vel_out_topic: "cmd_vel"
+    transform_tolerance: 0.5
+    source_timeout: 0.345
+    stop_pub_timeout: 2.0
+    polygons: ["PolygonStop", "PolygonSlow"]
+    
+    PolygonStop:
+      type: "polygon"
+      points: "[[0.4214, 0.419], [0.4214, -0.419], [-0.5186, -0.419], [-0.5186, 0.419]]"
+      action_type: "stop"
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: "polygon_stop"
+      
+    PolygonSlow:
+      type: "polygon"
+      points: "[[0.4714, 0.469], [0.4714, -0.469], [-0.5686, -0.469], [-0.5686, 0.469]]"
+      action_type: "slowdown"
+      min_points: 4
+      slowdown_ratio: 0.4 
+      visualize: true
+      polygon_pub_topic: "polygon_slow"
+
+    observation_sources: ["collision"]
+    collision:
+      type: "pointcloud"
+      topic: "/cloud_registered_body"          
+      min_height: 0.08  # increased to allow obstacle detection for collision
+      max_height: 6.0
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: false
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: true
+      waypoint_pause_duration: 0
+
+docking_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 50.0
+    dock_plugins: ["simple_charging_dock"]
+    simple_charging_dock:
+      plugin: "opennav_docking::SimpleChargingDock"
+      docking_distance: 0.5
+      staging_x_offset: -0.5
+      external_detection_timeout: 1.0
+      use_external_detection_pose: false
+      use_battery_voltage: false
+      use_charging_status: false
+
+lifecycle_manager_navigation:
+  ros__parameters:
+    use_sim_time: false
+    autostart: true
+    node_names:
+      - controller_server
+      - planner_server
+      - behavior_server
+      - bt_navigator
+      - waypoint_follower
+      - local_costmap
+      - global_costmap
+      - velocity_smoother
+      - collision_monitor
+      - docking_server

@@ -1,0 +1,45 @@
+# GSeg3D ground segmentation (dfki-ric/ground_segmentation_ros2) for the
+# nav:=gseg Nav2 variant (ground_navigation.launch.py).
+#
+# Input: /cloud_registered_body - FAST-LIO's deskewed Mid-360 scan, already in
+# base_footprint, rover body removed by FAST-LIO's self filter (mid360.yaml);
+# voxelised to 0.10 m here (downsample: true). So robot_frame == the cloud's frame and the ground
+# is z = 0 in it: lidar_to_ground = 0 (for a raw lidar-frame cloud it would be
+# the lidar's height below it, -0.83 m).
+#
+# Output: /ground_segmentation/ground_points, /ground_segmentation/obstacle_points
+# (base_footprint) -> nav2_ground_consistency_costmap_plugin in both costmaps.
+#
+# Tuning (from upstream): keep groundInlierThreshold < cellSizeZPhase2.
+#   small obstacles vanish          -> lower groundInlierThreshold
+#   rough ground breaks into bits   -> raise groundInlierThreshold a little
+#   slopes marked as obstacles      -> raise slopeThresholdDegrees
+#   ramps become ground too easily  -> lower slopeThresholdDegrees
+ground_segmentation:
+  ros__parameters:
+    robot_frame: "base_footprint"
+    # crop: the costmaps are 4 m (local) and 20 m (global) wide
+    maxX:  15.0
+    minX: -15.0
+    maxY:  15.0
+    minY: -15.0
+    maxZ:   2.5
+    minZ:  -2.0
+    downsample: true               # FAST-LIO's full scan in: voxelise here (C++)
+    downsample_resolution: 0.1
+    lidar_to_ground: 0.0           # cloud is in base_footprint (see above)
+    transform_tolerance: 0.2
+
+    # ground detection (rover scale, not the SemanticKITTI car defaults)
+    cellSizeX: 0.5
+    cellSizeY: 0.5
+    cellSizeZ: 10.0
+    cellSizeZPhase2: 0.5
+    slopeThresholdDegrees: 20.0    # == terrain layer max_slope_deg
+    groundInlierThreshold: 0.12
+    centroidSearchRadius: 3.0
+    use_imu_orientation: false     # ground fitted in the rover frame (tilts with it);
+                                   # true + an IMU topic levels it with gravity
+    maxGroundHeightDeviation: 0.1
+
+    show_benchmark: false

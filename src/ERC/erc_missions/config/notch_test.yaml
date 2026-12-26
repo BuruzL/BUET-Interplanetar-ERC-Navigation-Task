@@ -1,0 +1,8 @@
+frame_id: map
+waypoints:
+  - {name: NOTCH_A, x: 0.0, y: 25.0, qz: 0.0, qw: 1.0}
+  - {name: NOTCH_B, x: 11.0, y: 34.0, qz: 0.0, qw: 1.0}
+  - {name: OFF_YARD, x: 0.0, y: 34.0, qz: 0.0, qw: 1.0}
+leg_timeout_sec: 200.0
+retries: 1
+mission_timeout_sec: 1200.0

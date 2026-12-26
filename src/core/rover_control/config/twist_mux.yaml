@@ -1,0 +1,83 @@
+# twist_mux: arbitrate between several sources of velocity commands.
+#
+# WHERE THIS SITS IN THE CHAIN
+# ----------------------------
+#   controller_server ---+
+#   behavior_server   ---+--> /cmd_vel_ctrl
+#                             -> velocity_smoother -> /cmd_vel_nav  (prio 10)  --+
+#   ros2 topic pub / scripts ---------------------> /cmd_vel        (prio 50)  --+
+#   teleop_twist_keyboard ------------------------> /cmd_vel_key    (prio 90)  --+--> twist_mux
+#   teleop_twist_joy      ------------------------> /cmd_vel_joy    (prio 100) --+
+#   wheel_control_gui     ------------------------> /cmd_vel_web    (prio 110) --+
+#                                                                                |
+#                                                                                v  /cmd_vel_out
+#                                           (remapped) /swerve_drive_controller/cmd_vel
+#
+# twist_mux is the FINAL arbiter and the only publisher of drivetrain commands.
+#
+# The velocity smoother belongs to nav2. It sits on nav2's own branch and
+# shapes only nav2's output before it is offered to the mux. It is deliberately
+# NOT downstream of the mux: a human input should win outright.
+#
+# A consequence worth knowing: joystick and keyboard commands are NOT
+# acceleration-limited - the operator is the safety system for those inputs.
+# There is no collision monitor: nav2 avoids obstacles through its costmaps.
+
+twist_mux:
+  ros__parameters:
+    # false: geometry_msgs/Twist in and out. swerve_drive_controller, the web
+    # GUI, the teleops and nav2 (enable_stamped_cmd_vel: false) all speak
+    # Twist. Every cmd_vel topic on this rover is Twist; keep it that way.
+    use_stamped: false
+
+    # Higher priority wins. timeout = seconds of silence after which a source
+    # is considered gone and stops holding the mux.
+    topics:
+      navigation:
+        topic:    cmd_vel_nav
+        timeout:  0.5
+        priority: 10        # lowest: any human input overrides autonomy
+      cmd_vel:
+        topic:    cmd_vel   # plain /cmd_vel: ros2 topic pub, scripts, tests
+        timeout:  0.5
+        priority: 50        # above Nav2, below every human input
+
+      mission:
+        topic:    cmd_vel_mission
+        timeout:  0.5
+        priority: 20        # mission precision moves (rover_mission FinalApproach):
+                            # above Nav2, below every human input
+      keyboard:
+        topic:    cmd_vel_key
+        timeout:  0.5
+        priority: 90
+
+      joystick:
+        topic:    cmd_vel_joy
+        timeout:  0.5
+        priority: 100
+
+      # HIGHEST of the command sources. The browser GUI is the operator
+      # console for the rover, and it is the one
+      # input that is always present - a joystick may be unplugged, and
+      # autonomy may be mid-goal. Whoever is looking at the telemetry should
+      # be able to take the rover without unplugging anything first.
+      #
+      # Still below the e_stop lock at 255, which blocks every source
+      # including this one.
+      web_gui:
+        topic:    cmd_vel_web
+        timeout:  0.5
+        priority: 110
+
+    # A lock blocks every input whose priority is BELOW the lock's own.
+    # Engaged when the std_msgs/Bool on `topic` is true.
+    locks:
+      e_stop:
+        topic:    e_stop
+        timeout:  0.0       # 0.0 = no liveness check, so an absent publisher
+                            # leaves the rover FREE to move. Set this above
+                            # 0.0 to make it fail-safe instead: the lock then
+                            # engages by itself if the heartbeat stops, which
+                            # is what you want once a real e-stop exists.
+        priority: 255       # blocks everything, including the joystick

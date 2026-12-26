@@ -1,0 +1,117 @@
+# EKF with FAST-LIO only: no wheel odometry (real_bringup.launch.py wheel_odometry:=false).
+# Generated from dual_ekf.yaml: same filter and tuning, minus the odom0 wheel input;
+# FAST-LIO /Odometry (absolute pose) becomes odom0, the Mid-360 gyro stays imu0.
+ekf_filter_node_odom:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    # two_d_mode MUST stay false: FastDEM needs real z/roll/pitch to build an
+    # elevation map on the Mars-yard slopes. two_d_mode:true zeroes them and
+    # flattens the terrain map.
+    two_d_mode: false
+    transform_time_offset: 0.0
+    transform_timeout: 0.0
+    print_diagnostics: true
+    debug: false
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+    # Sole broadcaster of odom -> base_footprint. odom.py and FAST-LIO both
+    # have their TF output disabled so only this node drives the tree.
+    publish_tf: true
+    # FAST-LIO's pose arrives 110 ms old on average and up to ~480 ms under
+    # simulation load, while wheel odometry arrives fresh. Without this the
+    # filter applies each old pose as if it were current and snaps back by
+    # speed x age - measured 93 mm jumps at 0.3 m/s, which is the jitter seen
+    # on the rover and the rolling costmaps in RViz. With it, the filter
+    # rewinds to the measurement's stamp and replays the newer data.
+    smooth_lagged_data: true
+    history_length: 1.0
+
+    # --- FAST-LIO: absolute pose only. --------------------------------------
+    # laserMapping.cpp fills pose but leaves twist at zero, so fusing velocity
+    # from this topic injects a hard "v = 0" measurement 10x/sec and makes the
+    # filter jump. Pose is the only trustworthy field here.
+    odom0: /Odometry
+    odom0_config: [true,  true,  true,
+                   true,  true,  true,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
+    odom0_queue_size: 10
+    odom0_differential: false
+    odom0_relative: false
+    odom0_nodelay: true
+
+    # --- IMU: angular velocity ONLY. ----------------------------------------
+    # Absolute yaw is not fused: FAST-LIO already provides orientation and two
+    # competing absolute sources fight each other.
+    #
+    # Linear accelerations are not fused either, and that is deliberate. The
+    # Gazebo IMU reports a near-identity orientation quaternion even though
+    # imu_link is physically rolled 180 deg and pitched -20 deg, while its
+    # linear_acceleration is correctly expressed in that rotated frame. With
+    # remove_gravitational_acceleration:true, robot_localization used that bad
+    # orientation to decide which way gravity points, subtracted the wrong
+    # vector, and integrated the ~9.8 m/s^2 residual straight into z -- the
+    # filter's z ran off to -240 m while Gazebo held the robot at 1.537 m.
+    # Accelerometer fusion buys little here anyway: FAST-LIO estimates gravity
+    # and bias internally and supplies pose.
+    imu0: /livox/imu
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  true,  true,  true,
+                  false, false, false]
+    imu0_differential: false
+    imu0_relative: false
+    imu0_queue_size: 10
+    imu0_remove_gravitational_acceleration: false
+    imu0_nodelay: true
+
+    use_control: false
+
+    # robot_localization requires the FULL 15x15 matrix (225 values). The
+    # previous 15-value list was rejected and silently replaced by defaults.
+    # Position and heading process noise lowered (x, y, yaw 0.02 -> 1e-4;
+    # z, roll, pitch -> 1e-3). Those states are integrated from velocity, which
+    # the wheels (1e-3) and the IMU gyro now measure well. With 0.02 the
+    # prediction was treated as near-worthless and each FAST-LIO pose was
+    # applied almost in full - the jitter. Velocity noise is unchanged so
+    # real accelerations are still followed.
+    process_noise_covariance: [
+                               0.0001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.03, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05]
+
+    initial_estimate_covariance: [
+                               1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 1e-09, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+

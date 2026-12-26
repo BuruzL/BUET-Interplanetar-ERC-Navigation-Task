@@ -1,0 +1,181 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!--
+    Single entry point for the rover's ros2_control block.
+
+        <xacro:include filename="$(find rover_description)/urdf/ros2_control.xacro"/>
+        <xacro:swerve_ros2_control is_sim="$(arg is_sim)" can_interface="can0"/>
+
+    is_sim=true   gz_ros2_control, driven by the Gazebo physics step.
+    is_sim=false  steadywin_hardware/SteadywinSystem, talking to the GIM
+                  actuators over SocketCAN.
+    is_sim=false use_mock_hardware=true
+                  mock_components/GenericSystem: the real controllers, GUI
+                  and launch file with no CAN adapter attached. Commands are
+                  mirrored straight back as state, so it checks wiring,
+                  directions and the GUI, not dynamics.
+
+    JOINT VALUES ARE IN URDF COORDINATES. The steering axes point DOWN (-z)
+    and the left drive axles point -y, so a left turn is a NEGATIVE steering
+    joint position and driving forward is a NEGATIVE left-wheel velocity.
+    swerve_drive_controller reads those axes from robot_description and
+    converts, which keeps joint_states consistent with what RViz draws.
+    `invert` is therefore purely the MOTOR MOUNTING: true where positive
+    motor rpm turns the joint AGAINST its URDF axis.
+
+    All branches declare the SAME eight joints with the SAME interfaces, which
+    is the point: the controller above does not know or care which one is
+    underneath it, so what is tuned in simulation is what runs on the robot.
+
+    CAN ids, invert flags, gear ratio and counts/rev are taken from the
+    road-tested standalone GUI (steadywin-swerve-drive-control-system/
+    wheel_control_gui/config.local.json), so ROS puts the same raw values on
+    the bus for the same motion:
+      steer ids FL/FR/BL/BR = 5/6/7/8, drive ids = 3/4/2/1
+      that GUI sends a LEFT turn as POSITIVE counts; here a left turn is a
+      NEGATIVE joint value (axis -z), so every steering joint is inverted
+      that GUI inverts the FL/RL drives; here the left axles already point
+      -y (forward = negative joint velocity), so no drive joint is inverted
+  -->
+  <xacro:macro name="swerve_ros2_control"
+               params="is_sim:=true use_mock_hardware:=false
+                       can_interface:=can0 auto_home:=false
+                       zero_on_activate:=false
+                       steer_gear_ratio:=1.0 drive_gear_ratio:=1.0">
+
+    <ros2_control name="SwerveControl" type="system">
+
+      <!-- ========================= SIMULATION ========================= -->
+      <xacro:if value="${is_sim}">
+        <hardware>
+          <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+        </hardware>
+      </xacro:if>
+
+      <!-- ======================= MOCK (no CAN) ======================= -->
+      <xacro:if value="${not is_sim and use_mock_hardware}">
+        <hardware>
+          <plugin>mock_components/GenericSystem</plugin>
+          <!-- Integrate velocity commands into position, so wheel odometry
+               and the drive-joint positions move as they would. -->
+          <param name="calculate_dynamics">true</param>
+        </hardware>
+      </xacro:if>
+
+      <!-- ========================== HARDWARE ========================== -->
+      <xacro:if value="${not is_sim and not use_mock_hardware}">
+        <hardware>
+          <plugin>steadywin_hardware/SteadywinSystem</plugin>
+          <param name="can_interface">${can_interface}</param>
+          <!-- 0xB1 writes the driver's FLASH. Leave false: zero_on_activate
+               achieves the same reading in software with no wear. -->
+          <param name="auto_home">${auto_home}</param>
+          <!-- false (default): trust the zero stored in the drivers by Set Home
+               (0xB1), exactly like the standalone GUI (trust_driver_home).
+               true: wherever the wheels point at start-up reads as 0 rad. -->
+          <param name="zero_on_activate">${zero_on_activate}</param>
+          <param name="steer_max_iq_A">5.0</param>
+          <param name="steer_pos_max_speed_rpm">60.0</param>
+          <param name="drive_max_iq_A">10.0</param>
+          <param name="drive_accel_rpm_s">100.0</param>
+          <param name="rx_timeout_s">0.5</param>
+          <!-- hard clamp on every steering command, whatever sent it -->
+          <param name="steer_limit_rad">1.5708</param>
+        </hardware>
+      </xacro:if>
+
+      <!-- ===================== JOINTS (both branches) ===================== -->
+      <xacro:macro name="steer_joint" params="name can_id invert:=false">
+        <joint name="${name}">
+          <xacro:unless value="${is_sim}">
+            <param name="can_id">${can_id}</param>
+            <param name="gear_ratio">${steer_gear_ratio}</param>
+            <param name="invert">${invert}</param>
+            <param name="offset_rad">0.0</param>
+          </xacro:unless>
+          <command_interface name="position">
+            <param name="min">-1.5708</param>
+            <param name="max">1.5708</param>
+          </command_interface>
+          <state_interface name="position">
+            <param name="initial_value">0.0</param>
+          </state_interface>
+        </joint>
+      </xacro:macro>
+
+      <xacro:macro name="drive_joint" params="name can_id invert:=false">
+        <joint name="${name}">
+          <xacro:unless value="${is_sim}">
+            <param name="can_id">${can_id}</param>
+            <param name="gear_ratio">${drive_gear_ratio}</param>
+            <param name="invert">${invert}</param>
+          </xacro:unless>
+          <command_interface name="velocity">
+            <param name="min">-20.0</param>
+            <param name="max">20.0</param>
+          </command_interface>
+          <state_interface name="velocity">
+            <param name="initial_value">0.0</param>
+          </state_interface>
+          <state_interface name="position">
+            <param name="initial_value">0.0</param>
+          </state_interface>
+        </joint>
+      </xacro:macro>
+
+      <!-- PASSIVE ROCKER SUSPENSION.
+           These two revolute joints sit between base_link and every wheel
+           module, so without a position for them robot_state_publisher cannot
+           complete the chain and ALL EIGHT wheel/mount links vanish from TF -
+           the wheels simply do not render, while fixed frames like livox_frame
+           still resolve, which makes it look like a visualisation problem
+           rather than a missing joint state.
+
+           In simulation they are declared state-only (no command interface),
+           so joint_state_broadcaster publishes the real deflection the physics
+           produces. On the real rover they are unsensed, so
+           suspension_state_publisher.py holds them at zero instead - see
+           real_bringup.launch.py. -->
+      <xacro:if value="${is_sim}">
+        <joint name="left_suspension_joint">
+          <state_interface name="position">
+            <param name="initial_value">0.0</param>
+          </state_interface>
+        </joint>
+        <joint name="right_suspension_joint">
+          <state_interface name="position">
+            <param name="initial_value">0.0</param>
+          </state_interface>
+        </joint>
+      </xacro:if>
+
+      <xacro:steer_joint name="FL_mount_joint" can_id="5" invert="true"/>
+      <xacro:steer_joint name="FR_mount_joint" can_id="6" invert="true"/>
+      <xacro:steer_joint name="BL_mount_joint" can_id="7" invert="true"/>
+      <xacro:steer_joint name="BR_mount_joint" can_id="8" invert="true"/>
+
+      <!-- Ids and signs from the standalone GUI's config (see top). Still worth
+           one bench check: wheels off the ground, a slow forward cmd_vel, and
+           every wheel must roll forward as in RViz. -->
+      <xacro:drive_joint name="FL_wheel_joint" can_id="3"/>
+      <xacro:drive_joint name="FR_wheel_joint" can_id="4"/>
+      <xacro:drive_joint name="BL_wheel_joint" can_id="2"/>
+      <xacro:drive_joint name="BR_wheel_joint" can_id="1"/>
+    </ros2_control>
+
+    <!-- The Gazebo control plugin exists only in simulation. On the robot the
+         controller_manager is a plain node started by the launch file. -->
+    <xacro:if value="${is_sim}">
+      <gazebo>
+        <plugin filename="libgz_ros2_control-system.so"
+                name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+          <!-- Same base controller as the real rover (rover_control/
+               SwerveDriveController); controller.yaml configures it for sim. -->
+          <parameters>$(find rover_control)/config/controller.yaml</parameters>
+        </plugin>
+      </gazebo>
+    </xacro:if>
+
+  </xacro:macro>
+</robot>

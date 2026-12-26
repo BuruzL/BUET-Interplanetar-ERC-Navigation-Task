@@ -1,0 +1,44 @@
+gridmap_to_costmap:
+  ros__parameters:
+    # In GLOBAL mode FastDEM publishes the grid on ~/mapping/gridmap.
+    # ~/postprocess/gridmap is LOCAL-mode only (and additionally requires one
+    # of inpainting/uncertainty_fusion/feature_extraction to be enabled, which
+    # creates the post-process timer).
+    gridmap_topic: "/fastdem/mapping/gridmap"
+    costmap_topic: "/gridmap_costmap/costmap"
+    elevation_layer: "elevation"
+    # A cell is lethal when a 4-neighbour differs in height by more than
+    # tan(max_slope_deg) * map_resolution. With FastDEM's global map at 0.1 m
+    # that is a 5.8 cm step, safely above the 2 cm lidar range noise.
+    # Lower this to make the rover more cautious about slopes.
+    # 30 deg is the rover's actual climb limit, and it is now safe to use.
+    # Over the 3-cell (0.30 m) baseline below that is a 0.173 m height step,
+    # while measured elevation noise is sigma = 0.4 cm (0.6 cm over 3 cells)
+    # once FastDEM's range is capped at 10 m -- a ~28x margin. Before that cap
+    # the noise was sigma = 8.2 cm and no threshold worked.
+    max_slope_deg: 30.0
+    # Slope is measured over a 3-cell (0.3 m) baseline, so the threshold is
+    # tan(45)*0.1*3 = 0.30 m of height change. Elevation noise does not grow
+    # with the baseline, so this rejects noise while still catching real
+    # 45-degree terrain and the rocks/poles.
+    neighbor_distance: 3
+    # A cell is lethal only when at least this many of its 4 neighbours exceed
+    # the step threshold. At 1 (the old behaviour) a single noisy neighbour
+    # marked driveable ground as an obstacle; real slopes and steps trip
+    # several neighbours at once.
+    min_violating_neighbors: 2
+    # Only classify well-observed cells. 0.001 m^2 is sigma = 3.2 cm; over the
+    # 3-cell baseline the noise in a height difference is ~4.5 cm against a
+    # 17.3 cm threshold, a ~4x margin. Measured on a driven map, cells above
+    # this carry sigma up to 28 cm (variance p90 = 0.077) and were being
+    # called lethal by noise: lethal outnumbered free 2.6:1. Cells that fail
+    # this stay UNKNOWN, which the planner may still route through
+    # (allow_unknown: true), rather than becoming false obstacles.
+    # 0.0025 (sigma 5 cm). 0.001 was too strict: it left almost every cell
+    # UNKNOWN, so the terrain layer contributed nothing at all. Real solid
+    # obstacles are now caught by the persistent STVL layer in the global
+    # costmap, so this layer only has to judge slope where it is confident.
+    max_variance: 0.0025
+    variance_layer: "variance"
+    unknown_as_obstacle: false
+    use_sim_time: false

@@ -1,0 +1,142 @@
+# FastDEM - LOCAL / robot-centric elevation mapping for the rover.
+#
+# LOCAL mode is deliberate. ScanContext's map->odom correction jumps discretely
+# on loop closure; integrating points in the map frame would tear the elevation
+# grid. Everything here is driven by odom -> base_footprint from FAST-LIO2,
+# which is continuous and never jumps.
+topics:
+  # Voxel-downsampled (to map resolution) copy of FAST-LIO's DESKEWED
+  # body-frame cloud, produced by fast_lio/cloud_downsample.py. Not the raw
+  # Livox driver topic: that is neither motion-compensated nor in base frame.
+  input_scans: ["/fastdem/input_cloud"]
+  publish_rate: 10.0        # [Hz] elevation grid
+  post_process_rate: 10.0   # [Hz] slope/step/roughness. 0 = service-only.
+
+tf:
+  # base_frame/map_frame here are the LOCAL pair. map_frame "odom" means the
+  # grid is anchored to FAST-LIO's continuous odometry, NOT to the
+  # loop-closure-corrected map frame.
+  base_frame: "base_footprint"
+  map_frame: "odom"
+  max_wait_time: 0.5   # [sec]
+  max_stale_time: 0.5  # [sec]
+
+map:
+  # Robot-centric window. 25 m spans well beyond the 10 m usable sensor range
+  # while staying cheap at 0.1 m.
+  width: 25.0
+  height: 25.0
+  # 0.1 m/cell, the coarse end of the requested 0.08-0.1 band. The input cloud
+  # is voxel-downsampled to the same 0.1 m so roughly one point lands per cell.
+  resolution: 0.1
+
+point_filter:
+  # Heights are in the base frame, so these are relative to the ground under
+  # the rover, not an absolute altitude.
+  z_min: -3.0
+  z_max: 3.0
+  # 0.2 m strips self-occlusion returns off the chassis (Mid-360 minimum is
+  # 0.1 m).
+  range_min: 0.2
+  # 10 m, well inside the sensor's 40 m. With the Mid-360 at 0.83 m the ground
+  # is grazed at long range, so distant cells get few, badly-spread returns:
+  # measured elevation sigma was 8.2 cm at 40 m versus 0.4 cm at 10 m.
+  range_max: 10.0
+
+logger:
+  level: "info"
+
+# ─── Mapping Pipeline ───────────────────────────────
+mapping:
+  mode: "local"
+  type: "kalman_filter"
+  kalman:
+    min_variance: 0.0001     # [m^2]
+    max_variance: 0.01       # [m^2]
+    process_noise: 0.0       # [m^2] static world
+  p2:
+    dn0: 0.0
+    dn1: 0.16
+    dn2: 0.50
+    dn3: 0.84
+    dn4: 1.0
+    elevation_marker: 3
+    max_sample_count: 0
+
+# Physics-based sensor model. "lidar" is the correct family for the Mid-360:
+# the rgbd model's quadratic depth noise describes a stereo/ToF camera, and the
+# constant model throws away range dependence entirely.
+sensor_model:
+  type: "lidar"
+  lidar:
+    # Mid-360 datasheet: range accuracy +/-2 cm (1 sigma) at 10 m.
+    range_noise: 0.02        # [m] sigma_r
+    # The Mid-360 is non-mechanical with a non-repetitive rosette scan, so it
+    # has no fixed angular grid. Its beam divergence is 0.28 deg x 0.03 deg;
+    # 0.0025 rad (~0.14 deg) is the effective angular uncertainty, an order of
+    # magnitude above the 0.001 rad default that suits a mechanical spinner.
+    angular_noise: 0.0025    # [rad] sigma_theta
+  rgbd:
+    normal_a: 0.001
+    normal_b: 0.002
+    normal_c: 0.4
+    lateral_factor: 0.001
+  constant:
+    uncertainty: 0.03
+
+# ─── Post-processing ───────────────────────────────
+raycasting:
+  # Visibility cleanup: removes overhang artefacts and points left behind by
+  # objects that have moved.
+  enabled: true
+  height_conflict_threshold: 0.05  # [m]
+  log_odds_observed: 0.4
+  log_odds_ghost: 0.2
+  log_odds_max: 2.0
+  clear_threshold: -1.0
+
+inpainting:
+  # Bounded gap fill only. max_iterations is what limits how far a value can
+  # propagate: 2 iterations fills at most ~2 cells (0.2 m) from real data, so
+  # small occlusion shadows close without hallucinating terrain across large
+  # unobserved regions.
+  enabled: true
+  max_iterations: 2
+  min_valid_neighbors: 3
+
+uncertainty_fusion:
+  # Spatially fuses neighbouring estimates weighted by their variance, which
+  # suppresses the isolated noisy cells that would otherwise read as steps.
+  enabled: true
+  # 0.15 m, i.e. a 1-2 cell radius at 0.1 m resolution: enough to average
+  # sensor noise, small enough to preserve a real 0.2 m rock.
+  search_radius: 0.15
+  spatial_sigma: 0.05
+  quantile_lower: 0.01
+  quantile_upper: 0.99
+  min_valid_neighbors: 3
+
+feature_extraction:
+  # Produces the slope / step / roughness layers the terrain costmap layer
+  # consumes. Units (verified in fastdem/src/feature_extraction.cpp):
+  #   slope     = acos(|n_z|) in DEGREES, from a PCA plane fit
+  #   step      = z[upper_percentile] - z[lower_percentile] in METRES
+  #   roughness = sqrt(smallest PCA eigenvalue) in METRES (a standard
+  #               deviation about the fitted plane, NOT a variance)
+  enabled: true
+  # Window for the PCA fit. Sized to the robot footprint so slope is measured
+  # over the patch the rover actually bridges rather than cell-to-cell noise.
+  # TUNE THIS TO YOUR FOOTPRINT: 0.35 m was sized for a 0.369 m half-width; the
+  # measured rover is 0.412 m (outer wheel faces), so 0.40 is the matching value.
+  analysis_radius: 0.35
+  min_valid_neighbors: 4
+  # Percentile range makes step robust to single outlier returns.
+  step_lower_percentile: 0.05
+  step_upper_percentile: 0.95
+
+# ─── Visualization ────────────────────────────────
+visualization:
+  feature_extraction:
+    normals:
+      arrow_length: 0.15
+      stride: 2

@@ -1,0 +1,280 @@
+{
+  "configById": {
+    "3D!rover3d": {
+      "cameraState": {
+        "perspective": true,
+        "distance": 18,
+        "phi": 50,
+        "thetaOffset": 20,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "followMode": "follow-position",
+      "followTf": "base_footprint",
+      "scene": {
+        "enableStats": false,
+        "backgroundColor": "#15191e",
+        "transforms": {
+          "showLabel": true,
+          "labelSize": 0.12,
+          "axisScale": 0.6,
+          "lineWidth": 1,
+          "enablePreloading": false
+        }
+      },
+      "transforms": {
+        "frame:map": {
+          "visible": true
+        },
+        "frame:odom": {
+          "visible": true
+        },
+        "frame:base_footprint": {
+          "visible": true
+        },
+        "frame:livox_frame": {
+          "visible": true
+        },
+        "frame:zed2i_camera_center": {
+          "visible": true
+        }
+      },
+      "topics": {
+        "/foxglove/lidar/map": {
+          "visible": true,
+          "pointSize": 2,
+          "pointShape": "circle",
+          "decayTime": 0,
+          "colorMode": "colormap",
+          "colorMap": "turbo",
+          "colorField": "z",
+          "explicitAlpha": 1
+        },
+        "/global_costmap/costmap": {
+          "visible": true,
+          "colorMode": "costmap",
+          "alpha": 0.55,
+          "frameLocked": false
+        },
+        "/local_costmap/costmap": {
+          "visible": true,
+          "colorMode": "costmap",
+          "alpha": 0.75,
+          "frameLocked": false
+        },
+        "/local_costmap/published_footprint": {
+          "visible": true,
+          "color": "#00e5ff",
+          "lineWidth": 0.03
+        },
+        "/plan": {
+          "visible": true,
+          "type": "line",
+          "lineWidth": 0.06,
+          "gradient": [
+            "#00ff6aff",
+            "#00ff6aff"
+          ]
+        },
+        "/local_plan": {
+          "visible": true,
+          "type": "line",
+          "lineWidth": 0.05,
+          "gradient": [
+            "#ffb300ff",
+            "#ffb300ff"
+          ]
+        },
+        "/scan": {
+          "visible": true,
+          "colorMode": "flat",
+          "flatColor": "#ff3b30ff",
+          "pointSize": 5,
+          "pointShape": "circle",
+          "decayTime": 0
+        },
+        "/robot_description": {
+          "visible": true
+        },
+        "/foxglove/obstacles": {
+          "visible": true,
+          "colorMode": "flat",
+          "flatColor": "#ff1744ff",
+          "pointSize": 3,
+          "pointShape": "circle",
+          "decayTime": 0
+        },
+        "/goal_pose": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [
+            1.0,
+            0.15,
+            0.15
+          ],
+          "color": "#00e676ff"
+        },
+        "/aruco/target_pose": {
+          "visible": true,
+          "type": "axis",
+          "axisScale": 0.4
+        },
+        "/aruco/follow_goal": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [
+            0.8,
+            0.12,
+            0.12
+          ],
+          "color": "#ffea00ff"
+        }
+      },
+      "layers": {
+        "grid": {
+          "visible": true,
+          "layerId": "foxglove.Grid",
+          "frameId": "map",
+          "size": 40,
+          "divisions": 40,
+          "lineWidth": 1,
+          "color": "#248eff40",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "order": 1
+        },
+        "urdf": {
+          "visible": true,
+          "layerId": "foxglove.Urdf",
+          "sourceType": "topic",
+          "topic": "/robot_description",
+          "framePrefix": "",
+          "displayMode": "auto",
+          "fallbackColor": "#ffffff",
+          "showAxis": false,
+          "axisScale": 1,
+          "showOutlines": true,
+          "opacity": 1,
+          "order": 2
+        }
+      },
+      "publish": {
+        "type": "pose",
+        "poseTopic": "/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {}
+    },
+    "RawMessages!navfb": {
+      "topicPath": "/navigate_to_pose/_action/feedback.feedback",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false,
+      "fontSize": 13
+    },
+    "RawMessages!aruco": {
+      "topicPath": "/aruco_follower/status.data",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false,
+      "fontSize": 13
+    },
+    "Image!tagview": {
+      "cameraState": {
+        "distance": 20,
+        "perspective": true,
+        "phi": 60,
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "thetaOffset": 45,
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "followMode": "follow-pose",
+      "scene": {},
+      "transforms": {},
+      "topics": {},
+      "layers": {},
+      "publish": {
+        "type": "point",
+        "poseTopic": "/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {
+        "imageTopic": "/foxglove/tag_view/compressed",
+        "calibrationTopic": ""
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "first": "3D!rover3d",
+    "second": {
+      "first": "Image!tagview",
+      "second": {
+        "first": "RawMessages!navfb",
+        "second": "RawMessages!aruco",
+        "direction": "column",
+        "splitPercentage": 60
+      },
+      "direction": "column",
+      "splitPercentage": 45
+    },
+    "direction": "row",
+    "splitPercentage": 68
+  }
+}

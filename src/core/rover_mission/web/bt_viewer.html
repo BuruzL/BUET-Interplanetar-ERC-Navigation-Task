@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission BT</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #161c23; --line: #2a333d; --text: #d7dde3; --dim: #7d8894;
+    --run: #f0a020; --ok: #2fb36b; --fail: #e0484f; --idle: #3a434d; --skip: #556070;
+    --accent: #4aa3ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+           padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .pill { padding: 3px 10px; border-radius: 999px; background: var(--idle); font-size: 12px; }
+  .phase { font-weight: 600; color: var(--accent); }
+  .grow { flex: 1; }
+  .clock { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
+             margin: 0 0 10px; font-weight: 600; }
+  ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 18px; }
+  ul.tree { padding-left: 0; }
+  ul.tree ul { border-left: 1px dashed var(--line); margin-left: 8px; }
+  .node { display: inline-flex; align-items: center; gap: 8px; margin: 3px 0; padding: 4px 10px;
+          border-radius: 7px; border: 1px solid var(--line); background: #1b222a; cursor: pointer;
+          transition: background .2s, border-color .2s; max-width: 100%; }
+  .node .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); flex: none; }
+  .node .kind { font-size: 11px; color: var(--dim); }
+  .node .ports { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis;
+                 white-space: nowrap; max-width: 380px; }
+  .node.RUNNING { border-color: var(--run); background: #2a2211; }
+  .node.RUNNING .dot { background: var(--run); box-shadow: 0 0 0 4px #f0a02033; animation: pulse 1s infinite; }
+  .node.SUCCESS { border-color: #2fb36b88; }
+  .node.SUCCESS .dot { background: var(--ok); }
+  .node.FAILURE { border-color: var(--fail); background: #2a1416; }
+  .node.FAILURE .dot { background: var(--fail); }
+  .node.SKIPPED .dot { background: var(--skip); }
+  .node.subtree { font-weight: 600; }
+  .collapsed > ul { display: none; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px #f0a02011; } }
+  .act { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0;
+         border-bottom: 1px solid var(--line); }
+  .act:last-child { border-bottom: none; }
+  .act .pts { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .act.done .pts { color: var(--ok); }
+  .act.todo { color: var(--dim); }
+  .total { font-size: 28px; font-weight: 700; margin-top: 8px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .empty { color: var(--dim); padding: 20px 0; }
+  .stale { color: var(--fail); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ARCh Task 12 · mission behaviour tree</h1>
+  <span class="pill" id="conn">connecting…</span>
+  <span class="phase grow" id="phase">—</span>
+  <span>left <span class="clock" id="left">--:--</span></span>
+  <span>elapsed <span class="clock" id="elapsed">--:--</span></span>
+</header>
+<div class="wrap">
+  <section class="card">
+    <h2>Behaviour tree</h2>
+    <div class="legend">
+      <span><i style="background:var(--run)"></i>running</span>
+      <span><i style="background:var(--ok)"></i>success</span>
+      <span><i style="background:var(--fail)"></i>failure</span>
+      <span><i style="background:var(--idle)"></i>idle</span>
+      <span>click a node to fold it · the active branch unfolds itself</span>
+    </div>
+    <ul class="tree" id="tree"><li class="empty">waiting for /mission/bt_tree …</li></ul>
+  </section>
+  <aside>
+    <section class="card">
+      <h2>Autonomous activities (rule 12.6–12.9)</h2>
+      <div id="acts"></div>
+      <div class="total" id="total">0 pts</div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Mission</h2>
+      <div class="kv">
+        <span>excavation cycles</span><b id="cycles">0</b>
+        <span>deposited</span><b id="vol">0 cm³</b>
+        <span>arena frame</span><b id="frame">—</b>
+        <span>berm threshold</span><b>2000 cm³ (rule 12.10.4.1)</b>
+      </div>
+    </section>
+  </aside>
+</div>
+<script>
+const ACTS = [
+  ['A1', 'Leave the start square', 5],
+  ['A2', 'Through the OZ into the RAZ', 15],
+  ['A3', 'Excavate regolith', 15],
+  ['A4', 'Deposit in the BCZ', 15],
+];
+let treeSig = '', manual = {};
+const $ = (id) => document.getElementById(id);
+const mmss = (s) => { if (s == null || isNaN(s)) return '--:--'; const n = Math.max(0, Math.round(s));
+  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); };
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function buildTree(nodes) {
+  const kids = {};
+  nodes.forEach((n) => (kids[n.parent] = kids[n.parent] || []).push(n));
+  const li = (n) => {
+    const label = n.name && n.name !== n.type ? n.name : n.type;
+    const sub = (kids[n.uid] || []).map(li).join('');
+    return `<li id="li${n.uid}"><span class="node ${n.kind === 'subtree' ? 'subtree' : ''}" id="n${n.uid}" data-uid="${n.uid}" title="${esc(n.type + (n.ports ? '  ' + n.ports : ''))}">` +
+      `<span class="dot"></span><span>${esc(label)}</span><span class="kind">${esc(n.type)}</span>` +
+      (n.ports ? `<span class="ports">${esc(n.ports)}</span>` : '') + `</span>` +
+      (sub ? `<ul>${sub}</ul>` : '') + `</li>`;
+  };
+  $('tree').innerHTML = (kids[-1] || []).map(li).join('');
+  document.querySelectorAll('.node').forEach((el) => el.addEventListener('click', () => {
+    const uid = el.dataset.uid, item = $('li' + uid);
+    manual[uid] = !item.classList.contains('collapsed');
+    item.classList.toggle('collapsed');
+  }));
+}
+
+function paint(nodes, status) {
+  // fold idle subtrees that have never run; keep the user's choice once they click
+  nodes.forEach((n) => {
+    const s = status[n.uid] || 'IDLE', el = $('n' + n.uid), item = $('li' + n.uid);
+    if (!el) return;
+    el.className = 'node ' + (n.kind === 'subtree' ? 'subtree ' : '') + s;
+    if (item && item.querySelector('ul') && !(n.uid in manual)) {
+      item.classList.toggle('collapsed', n.kind === 'subtree' && s === 'IDLE');
+    }
+  });
+}
+
+function paintMission(m) {
+  $('phase').textContent = m.phase || '—';
+  $('left').textContent = mmss(m.time_left_s);
+  $('elapsed').textContent = mmss(m.elapsed_s);
+  $('cycles').textContent = m.cycles ?? 0;
+  $('vol').textContent = Math.round(m.deposited_cm3 || 0) + ' cm³';
+  $('frame').textContent = m.arena_via_tf ? 'AprilTags (TF arena→map)' : 'start pose';
+  const done = {}; (m.activities || []).forEach((a) => (done[a.id] = a));
+  $('acts').innerHTML = ACTS.map(([id, name, pts]) => {
+    const d = done[id];
+    return `<div class="act ${d ? 'done' : 'todo'}"><span>${d ? '✔' : '○'} ${id} · ${esc(name)}` +
+      `${d ? ` <span class="kind">${mmss(d.t)}</span>` : ''}</span><span class="pts">${d ? '+' : ''}${pts}</span></div>`;
+  }).join('');
+  $('total').textContent = (m.points || 0) + ' / 50 pts';
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/state', {cache: 'no-store'});
+    const st = await r.json();
+    $('conn').textContent = 'live'; $('conn').style.background = '#1f5f3b';
+    if (st.tree && st.tree.nodes) {
+      const sig = st.tree.nodes.map((n) => n.uid + n.name).join('|');
+      if (sig !== treeSig) { treeSig = sig; manual = {}; buildTree(st.tree.nodes); }
+      paint(st.tree.nodes, st.status || {});
+    }
+    paintMission(st.mission || {});
+  } catch (e) {
+    $('conn').textContent = 'offline'; $('conn').style.background = '#6b2226';
+  }
+  setTimeout(poll, 250);
+}
+poll();
+</script>
+</body>
+</html>

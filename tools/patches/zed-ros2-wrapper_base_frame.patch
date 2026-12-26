@@ -1,0 +1,148 @@
+diff --git a/zed_components/src/zed_camera/include/zed_camera_component.hpp b/zed_components/src/zed_camera/include/zed_camera_component.hpp
+index 04579ff..7dd7d55 100644
+--- a/zed_components/src/zed_camera/include/zed_camera_component.hpp
++++ b/zed_components/src/zed_camera/include/zed_camera_component.hpp
+@@ -813,6 +813,11 @@ private:
+   // ----> QoS
+   // https://github.com/ros2/ros2/wiki/About-Quality-of-Service-Settings
+   rclcpp::QoS mQos;
++  // PATCH (ARCh rover): images / depth / point cloud QoS. 'video.best_effort_qos'
++  // makes them BEST_EFFORT so a slow reliable subscriber (RViz over Wi-Fi) can
++  // never back-pressure the grab loop.
++  rclcpp::QoS mVideoQos{10};
++  bool mVideoBestEffort = false;
+   rclcpp::PublisherOptions mPubOpt;
+   rclcpp::SubscriptionOptions mSubOpt;
+   // <---- QoS
+diff --git a/zed_components/src/zed_camera/src/zed_camera_component_main.cpp b/zed_components/src/zed_camera/src/zed_camera_component_main.cpp
+index c858f79..3bc659e 100644
+--- a/zed_components/src/zed_camera/src/zed_camera_component_main.cpp
++++ b/zed_components/src/zed_camera/src/zed_camera_component_main.cpp
+@@ -1743,6 +1743,19 @@ void ZedCamera::getPosTrackingParams()
+   mBaseFrameId = mCameraName;
+   mBaseFrameId += "_camera_link";
+ 
++  // ARCh rover patch: robot base frame. Upstream hard-codes the base frame to
++  // <camera_name>_camera_link, so odom/map TF and poses describe the camera.
++  // With pos_tracking.base_frame set (e.g. "base_footprint") the wrapper looks
++  // up camera_center -> base_frame in TF (from the robot URDF, publish_urdf
++  // false) and publishes odom -> base_frame instead. Empty = upstream behaviour.
++  std::string base_frame_param = "";
++  sl_tools::getParam(
++    shared_from_this(), "pos_tracking.base_frame", base_frame_param,
++    base_frame_param, " * Base frame (empty = <camera_name>_camera_link): ");
++  if (!base_frame_param.empty()) {
++    mBaseFrameId = base_frame_param;
++  }
++
+   sl_tools::getParam(
+     shared_from_this(), "pos_tracking.map_frame", mMapFrameId,
+     mMapFrameId, " * Map frame id: ");
+diff --git a/zed_components/src/zed_camera/src/zed_camera_component_video_depth.cpp b/zed_components/src/zed_camera/src/zed_camera_component_video_depth.cpp
+index 2974271..732469e 100644
+--- a/zed_components/src/zed_camera/src/zed_camera_component_video_depth.cpp
++++ b/zed_components/src/zed_camera/src/zed_camera_component_video_depth.cpp
+@@ -99,7 +99,7 @@ void ZedCamera::initVideoDepthPublishers()
+   mRoiMaskTopic = get_node_topics_interface()->resolve_topic_name(mRoiMaskTopic);
+ 
+   // ----> Camera publishers
+-  auto qos = mQos.get_rmw_qos_profile();
++  auto qos = mVideoQos.get_rmw_qos_profile();
+ 
+   // Camera publishers
+   if (_nitrosDisabled) {
+@@ -145,7 +145,7 @@ void ZedCamera::initVideoDepthPublishers()
+ 
+     // Lambda to create TypeAdapter IPC publisher (handles raw + zero-copy)
+     auto create_ipc_pub = [&](const std::string & topic) -> adaptedImagePub {
+-        auto pub = create_publisher<SlImageAdapter>(topic, mQos);
++        auto pub = create_publisher<SlImageAdapter>(topic, mVideoQos);
+         RCLCPP_INFO_STREAM(
+           get_logger(),
+           " * Advertised on topic: " << pub->get_topic_name() << " [IPC type-adapted zero-copy]");
+@@ -305,7 +305,7 @@ void ZedCamera::initVideoDepthPublishers()
+         auto ret = std::make_shared<nvidia::isaac_ros::nitros::ManagedNitrosPublisher<
+               nvidia::isaac_ros::nitros::NitrosImage>>(
+           this, topic, nvidia::isaac_ros::nitros::nitros_image_bgra8_t::supported_type_name,
+-          nvidia::isaac_ros::nitros::NitrosDiagnosticsConfig(), mQos);
++          nvidia::isaac_ros::nitros::NitrosDiagnosticsConfig(), mVideoQos);
+         RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << topic);
+         RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << topic + "/nitros");
+         return ret;
+@@ -346,7 +346,7 @@ void ZedCamera::initVideoDepthPublishers()
+       mNitrosPubDepth = std::make_shared<nvidia::isaac_ros::nitros::ManagedNitrosPublisher<
+             nvidia::isaac_ros::nitros::NitrosImage>>(
+         this, mDepthTopic, nvidia::isaac_ros::nitros::nitros_image_32FC1_t::supported_type_name,
+-        nvidia::isaac_ros::nitros::NitrosDiagnosticsConfig(), mQos);
++        nvidia::isaac_ros::nitros::NitrosDiagnosticsConfig(), mVideoQos);
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << mDepthTopic);
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << mDepthTopic + "/nitros");
+     }
+@@ -366,7 +366,7 @@ void ZedCamera::initVideoDepthPublishers()
+   // Lambda to create and log CameraInfo publishers
+   auto make_cam_info_pub = [&](const std::string & topic) {
+       std::string info_topic = image_transport::getCameraInfoTopic(topic);
+-      auto pub = create_publisher<sensor_msgs::msg::CameraInfo>(info_topic, mQos, mPubOpt);
++      auto pub = create_publisher<sensor_msgs::msg::CameraInfo>(info_topic, mQos, mPubOpt);  // RELIABLE: tiny; best-effort readers still match
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << pub->get_topic_name());
+       return pub;
+     };
+@@ -374,7 +374,7 @@ void ZedCamera::initVideoDepthPublishers()
+   // Lambda to create and log CameraInfo publishers for image_transport or nitros
+   auto make_cam_info_trans_pub = [&](const std::string & topic) {
+       std::string info_topic = topic + "/camera_info";
+-      auto pub = create_publisher<sensor_msgs::msg::CameraInfo>(info_topic, mQos, mPubOpt);
++      auto pub = create_publisher<sensor_msgs::msg::CameraInfo>(info_topic, mQos, mPubOpt);  // RELIABLE: tiny; best-effort readers still match
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << pub->get_topic_name());
+       return pub;
+     };
+@@ -445,7 +445,7 @@ void ZedCamera::initVideoDepthPublishers()
+   if (!mDepthDisabled) {
+     if (mPublishDepthInfo) {
+       mPubDepthInfo = create_publisher<zed_msgs::msg::DepthInfoStamped>(
+-        mDepthInfoTopic, mQos, mPubOpt);
++        mDepthInfoTopic, mVideoQos, mPubOpt);
+       RCLCPP_INFO_STREAM(
+         get_logger(),
+         " * Advertised on topic: " << mPubDepthInfo->get_topic_name());
+@@ -454,13 +454,13 @@ void ZedCamera::initVideoDepthPublishers()
+     // Point cloud and disparity publishers
+     if (mPublishDisparity) {
+       mPubDisparity = create_publisher<stereo_msgs::msg::DisparityImage>(
+-        mDisparityTopic, mQos, mPubOpt);
++        mDisparityTopic, mVideoQos, mPubOpt);
+       RCLCPP_INFO_STREAM(
+         get_logger(),
+         " * Advertised on topic: " << mPubDisparity->get_topic_name() << "[OBSOLETE]");
+ 
+       mPubDispMap = create_publisher<stereo_msgs::msg::DisparityImage>(
+-        mDispMapTopic, mQos, mPubOpt);
++        mDispMapTopic, mVideoQos, mPubOpt);
+       RCLCPP_INFO_STREAM(
+         get_logger(),
+         " * Advertised on topic: " << mPubDispMap->get_topic_name());
+@@ -472,7 +472,7 @@ void ZedCamera::initVideoDepthPublishers()
+         shared_from_this(), mPointcloudTopic, qos, mPubOpt);
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << mPubCloud.getTopic());
+ #else
+-      mPubCloud = create_publisher<sensor_msgs::msg::PointCloud2>(mPointcloudTopic, mQos, mPubOpt);
++      mPubCloud = create_publisher<sensor_msgs::msg::PointCloud2>(mPointcloudTopic, mVideoQos, mPubOpt);
+       RCLCPP_INFO_STREAM(get_logger(), " * Advertised on topic: " << mPubCloud->get_topic_name());
+ #endif
+     }
+@@ -486,6 +486,15 @@ void ZedCamera::getVideoParams()
+ 
+   RCLCPP_INFO(get_logger(), "=== VIDEO parameters ===");
+ 
++  // PATCH (ARCh rover): best-effort QoS for images / depth / point cloud
++  sl_tools::getParam(
++    shared_from_this(), "video.best_effort_qos", mVideoBestEffort,
++    mVideoBestEffort, " * Images/depth/cloud QoS BEST_EFFORT: ");
++  mVideoQos = mQos;
++  if (mVideoBestEffort) {
++    mVideoQos.best_effort();
++  }
++
+   rcl_interfaces::msg::ParameterDescriptor read_only_descriptor;
+   read_only_descriptor.read_only = true;
+ 

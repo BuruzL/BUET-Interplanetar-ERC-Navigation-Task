@@ -1,0 +1,11 @@
+<library path="steadywin_hardware">
+  <class name="steadywin_hardware/SteadywinSystem"
+         type="steadywin_hardware::SteadywinSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Steadywin GIM-series swerve drivetrain over SocketCAN: four steering
+      actuators commanded in position (0xC2) and four drive actuators commanded
+      in velocity (0xC1), all on one bus, each addressed by device id.
+    </description>
+  </class>
+</library>

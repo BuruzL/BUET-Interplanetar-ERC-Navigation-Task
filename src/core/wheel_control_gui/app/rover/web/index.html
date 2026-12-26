@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interplanetar — Rover Control</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">INTERPLANETAR<span>ROVER</span></div>
+  <div class="views" id="views">
+    <button data-view="drive" class="vtab active">Drive</button>
+    <button data-view="test" class="vtab">Test bench</button>
+    <button data-view="setup" class="vtab">Setup</button>
+    <button data-view="ros" class="vtab hidden" id="vtab-ros">ROS 2</button>
+  </div>
+  <div class="pills">
+    <span class="pill hidden" id="p-ros" title="ros2_control backend">ros2_control</span>
+    <span class="pill" id="p-bus">bus</span>
+    <span class="pill" id="p-enabled">disabled</span>
+    <span class="pill" id="p-homed">not homed</span>
+    <span class="pill" id="p-ready">steer</span>
+    <span class="pill" id="p-wd">watchdog</span>
+    <span class="pill" id="p-kb" title="Command scale">100%</span>
+    <span class="pill" id="p-pad" title="Gamepad status">no pad</span>
+    <span class="pill hidden" id="p-rc" title="SIYI / MAVLink RC link">rc</span>
+    <span class="pill" id="p-saved" title="Config autosave to config.local.json">autosave</span>
+    <span class="pill hidden" id="p-txq"
+          title="CAN transmit queue depth. Click to raise it live -- no reconnect needed."></span>
+  </div>
+  <div class="hdr-actions">
+    <button id="b-connect" class="btn sm">Connect</button>
+    <button id="b-explore" class="btn hidden" title="Frontier exploration: Nav2 drives to the unexplored edge of the map until nothing is left. Needs the full stack (real_bringup) and Enable. Any GUI / RC / joystick input overrides it.">Explore</button>
+    <button id="b-enable" class="btn primary">Enable</button>
+    <button id="b-estop" class="btn danger">E-STOP</button>
+  </div>
+</header>
+
+<!-- ════════════════════════════ DRIVE ════════════════════════════ -->
+<main class="view" id="view-drive">
+  <section class="panel" id="left">
+    <div class="tabs" id="modetabs">
+      <button data-mode="swerve" class="tab active">Swerve</button>
+      <button data-mode="ackermann" class="tab">Acker</button>
+      <button data-mode="crab" class="tab">Crab</button>
+      <button data-mode="spin" class="tab">Spin</button>
+      <button data-mode="differential" class="tab">Diff</button>
+      <button data-mode="manual" class="tab">Manual</button>
+    </div>
+    <p class="keys" id="keyhint"></p>
+
+    <div class="modepane" data-pane="swerve">
+      <div class="padwrap">
+        <div class="pad" id="pad"><div class="pad-grid"></div><div class="knob" id="knob"></div></div>
+      </div>
+      <label class="slider">Yaw rate <b><span id="v-omega">0.00</span> rad/s</b>
+        <input type="range" id="s-omega" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <p class="hint">Every module solves its own angle and speed, so the rover can
+        translate in any direction while turning. A direction outside the steering
+        range is reached by steering to the mirrored angle and reversing the wheel.
+        Yaw only bends the path into an arc and fades out as the rover slows —
+        swerve never turns on the spot; use <b>Spin</b> for that. Yaw with the
+        rover stopped aims the wheels into the arc at once; drive to roll along it.
+        Yaw only acts while travelling near forward or backward (±30°, fading out
+        by 45°) — strafing sideways it does nothing.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="ackermann">
+      <label class="slider">Steering <b><span id="v-ack-steer">0</span>°</b>
+        <input type="range" id="s-ack-steer" min="-35" max="35" step="1" value="0">
+      </label>
+      <label class="slider">Speed <b><span id="v-ack-speed">0.00</span> m/s</b>
+        <input type="range" id="s-ack-speed" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <label class="slider">Rear steer ratio <b><span id="v-ack-rear">1.0</span></b>
+        <input type="range" id="s-ack-rear" min="0" max="1" step="0.05" value="1">
+      </label>
+      <p class="hint">All four modules aim at one instant centre of rotation, so
+        nothing scrubs. Rear ratio 0 puts that centre on the rear axle (front wheels
+        only steer); 1 puts it on the chassis midpoint and halves the turning circle.
+        The steering self-centres when you let go — stick, key or slider — at the
+        rate set in Setup → Motion.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="crab">
+      <label class="slider">Heading <b><span id="v-crab-h">0</span>°</b>
+        <input type="range" id="s-crab-h" min="-90" max="90" step="90" value="0">
+      </label>
+      <label class="slider">Speed <b><span id="v-crab-s">0.00</span> m/s</b>
+        <input type="range" id="s-crab-s" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <div class="btnrow">
+        <button class="btn sm" data-crab="-90">◀ left 90</button>
+        <button class="btn sm" data-crab="0">▲ ahead 0</button>
+        <button class="btn sm" data-crab="90">right 90 ▶</button>
+      </div>
+      <p class="hint">Every module holds the same angle and every wheel the same
+        speed — the rover translates without changing heading. The heading is
+        snapped to whole multiples of <b>motion.crab_snap_deg</b> (90° here:
+        straight ahead or dead sideways, nothing in between), so forward/back
+        and left/right are the only directions and the chassis never yaws.
+        Entering Crab starts at 90°, so the wheels turn sideways at once.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="spin">
+      <label class="slider">Yaw rate <b><span id="v-spin">0.00</span> rad/s</b>
+        <input type="range" id="s-spin" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <div class="btnrow">
+        <button class="btn" id="b-spin-ccw">⟲ Left</button>
+        <button class="btn" id="b-spin-stop">Stop</button>
+        <button class="btn" id="b-spin-cw">Right ⟳</button>
+      </div>
+      <p class="hint">Modules point tangent to the circle through the wheels, so the
+        rover turns about its own centre. Entering Spin aims them straight away,
+        wheels stopped, and they hold that pose at rest.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="differential">
+      <label class="slider">Forward <b><span id="v-diff-v">0.00</span> m/s</b>
+        <input type="range" id="s-diff-v" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <label class="slider">Yaw rate <b><span id="v-diff-w">0.00</span> rad/s</b>
+        <input type="range" id="s-diff-w" min="-1.5" max="1.5" step="0.01" value="0">
+      </label>
+      <p class="hint">Skid steer: modules locked straight, the two sides differ in
+        speed. The set is desaturated together, so the ratio between the sides — the
+        only thing that sets the turn — survives the speed limit.</p>
+    </div>
+
+    <div class="modepane hidden" data-pane="manual">
+      <div class="wheelsel" id="wheelsel"></div>
+      <div id="manual-sliders"></div>
+      <div class="btnrow">
+        <button class="btn sm" id="b-man-zero">All to 0°</button>
+        <button class="btn sm" id="b-man-sweep">Sweep ±30°</button>
+      </div>
+      <p class="hint">Per-module jog with the drive motors held at zero. For anything
+        more than a quick check, use the Test bench.</p>
+    </div>
+
+    <div class="rc-banner hidden" id="rc-banner"></div>
+
+    <div class="drift-banner hidden" id="drift-banner">
+      <p class="hint bad" id="drift-text"></p>
+      <div class="btnrow wrap">
+        <button class="btn sm primary" id="b-drift-home">Set Home now</button>
+        <button class="btn sm danger" id="b-drift-ack">Acknowledge, don't re-home</button>
+      </div>
+    </div>
+    <div class="btnrow wrap tight">
+      <button class="btn sm" id="b-home">Set Home (zero here)</button>
+      <button class="btn sm" id="b-recenter">Recentre (sweep to 0°)</button>
+      <button class="btn sm" id="b-gohome">Steer → Home</button>
+    </div>
+    <div class="btnrow wrap">
+      <button class="btn sm" id="b-faults">Clear Faults</button>
+      <button class="btn sm" id="b-recover" title="disable → set home → connect → enable">Recover</button>
+      <button class="btn sm" id="b-stop">Stop</button>
+      <button class="btn sm" id="b-brake">Brake (hold)</button>
+    </div>
+  </section>
+
+  <section class="panel" id="centre">
+    <div class="panel-title">Telemetry <small>8 motors · 4 modules</small>
+      <span class="spacer"></span><small id="tel-meta"></small></div>
+    <table class="tel" id="tel">
+      <thead><tr>
+        <th>Wheel</th><th>Steer °</th><th>Cmd °</th><th>Err °</th><th>Mir</th>
+        <th>Drive rpm</th><th>Cmd rpm</th><th>Iq A</th><th>Volt</th>
+        <th>°C</th><th>Mode</th><th>Fault</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="panel-title">Event log</div>
+    <div id="log"></div>
+  </section>
+
+  <section id="right">
+    <div class="panel">
+      <div class="panel-title">Wheel orientation</div>
+      <svg id="viz" viewBox="0 0 340 400" aria-label="Rover top view"></svg>
+      <div class="vizlegend">
+        <span><i class="sw actual"></i>measured</span>
+        <span><i class="sw target"></i>commanded</span>
+        <span><i class="sw drive"></i>drive speed</span>
+        <span><i class="sw mir"></i>mirrored</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ═════════════════════════ TEST BENCH ═════════════════════════ -->
+<main class="view hidden" id="view-test">
+  <section class="panel" id="benchleft">
+    <div class="panel-title">Wheel test
+      <small>arm any motor you like — everything not armed holds still</small>
+      <span class="spacer"></span>
+      <small id="bench-state"></small>
+    </div>
+
+    <div class="masterbar">
+      <div class="mgroup">
+        <span class="mlabel">Arm steer</span>
+        <button class="btn sm" data-master="steer-all">All</button>
+        <button class="btn sm" data-master="steer-none">None</button>
+      </div>
+      <div class="mgroup">
+        <span class="mlabel">Arm drive</span>
+        <button class="btn sm" data-master="drive-all">All</button>
+        <button class="btn sm" data-master="drive-none">None</button>
+      </div>
+      <div class="mgroup">
+        <span class="mlabel">All wheels to</span>
+        <button class="btn sm" data-allangle="-90">−90°</button>
+        <button class="btn sm" data-allangle="-45">−45°</button>
+        <button class="btn sm" data-allangle="0">0°</button>
+        <button class="btn sm" data-allangle="45">45°</button>
+        <button class="btn sm" data-allangle="90">90°</button>
+      </div>
+      <div class="mgroup">
+        <span class="mlabel">Drive</span>
+        <div class="seg" id="t-drive-mode">
+          <button data-dm="speed" class="sel">Speed</button>
+          <button data-dm="torque">Torque</button>
+        </div>
+      </div>
+      <div class="mgroup right">
+        <button class="btn sm danger" id="b-t-stop">STOP ALL</button>
+      </div>
+    </div>
+
+    <div class="wheelgrid" id="wheelgrid"></div>
+
+    <div class="panel-title tight">Routines <small>run on whatever is armed</small></div>
+    <div class="routinebar">
+      <div class="tunegrid compact" id="t-routine-params"></div>
+      <div class="btnrow wrap">
+        <button class="btn sm" data-routine="steer_sweep">Steer sweep</button>
+        <button class="btn sm" data-routine="steer_step">Steer step</button>
+        <button class="btn sm" data-routine="drive_ramp">Drive ramp</button>
+        <button class="btn sm" data-routine="drive_pulse">Drive pulse</button>
+        <button class="btn sm" id="b-t-routine-stop">Stop routine</button>
+      </div>
+    </div>
+    <p class="hint" id="t-status"></p>
+  </section>
+
+  <section id="benchright">
+    <div class="panel">
+      <div class="panel-title">Rover <small>click a wheel to select it</small></div>
+      <svg id="viz2" viewBox="0 0 340 400" aria-label="Rover top view"></svg>
+      <div class="vizlegend">
+        <span><i class="sw actual"></i>measured</span>
+        <span><i class="sw target"></i>commanded</span>
+        <span><i class="sw mir"></i>armed</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Selected: <span id="sel-name" class="selname">FL</span>
+        <small>this module only</small></div>
+      <div class="tunegrid compact" id="sel-fields"></div>
+      <div class="btnrow wrap" id="sel-actions"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Steering — all four modules</div>
+      <div class="tunegrid compact" id="grp-steer"></div>
+      <div class="panel-title tight">Drive — all four wheels</div>
+      <div class="tunegrid compact" id="grp-drive"></div>
+      <div class="btnrow wrap tight">
+        <button class="btn sm" id="b-push2">Push to motors</button>
+        <button class="btn sm" id="b-apply2">Re-apply all</button>
+      </div>
+      <p class="hint">Every field here is applied and saved the moment you leave it —
+        there is nothing to press. Push re-sends the volatile driver parameters over
+        CAN; changing a CAN id needs a Connect afterwards to re-open the bus.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ═══════════════════════════ SETUP ═══════════════════════════ -->
+<main class="view hidden" id="view-setup">
+  <section class="panel" id="setuppanel">
+    <div class="panel-title">Configuration
+      <small>every change is applied and written to config.local.json as you make it</small>
+      <span class="spacer"></span>
+      <button id="b-can-up" class="btn sm">CAN Up</button>
+      <button id="b-can-down" class="btn sm">CAN Down</button>
+    </div>
+    <div class="tabs sub" id="cfgtabs">
+      <button data-cfg="geometry" class="tab active">Geometry</button>
+      <button data-cfg="motion" class="tab">Motion</button>
+      <button data-cfg="steer" class="tab">Steering</button>
+      <button data-cfg="drive" class="tab">Drive</button>
+      <button data-cfg="wheels" class="tab">Per-wheel</button>
+      <button data-cfg="can" class="tab">CAN &amp; protocol</button>
+      <button data-cfg="safety" class="tab">Safety</button>
+      <button data-cfg="controls" class="tab">Controls</button>
+    </div>
+
+    <div class="cfgpane" data-cfgpane="geometry"><div class="tunegrid" id="cfg-geometry"></div>
+      <p class="hint">Wheelbase and track describe a rectangular rover. For anything
+        else, switch on per-module positions and give each module its own x (forward)
+        and y (left) in the Per-wheel tab.</p></div>
+    <div class="cfgpane hidden" data-cfgpane="motion"><div class="tunegrid" id="cfg-motion"></div>
+      <p class="hint">Velocity slew ramps the chassis command; the steering rate and
+        acceleration (Steering tab) ramp the modules. Align gate <b>cosine</b> scales
+        drive by cos(steer error), <b>hard</b> holds drive at zero until every module
+        is within the Safety drive gate, <b>both</b> applies each.</p></div>
+    <div class="cfgpane hidden" data-cfgpane="steer"><div class="tunegrid" id="cfg-steer"></div>
+      <div class="btnrow wrap">
+        <button class="btn sm" id="b-push-steer">Push steering params</button>
+        <button class="btn sm" id="b-capture-steer">Capture current gains</button>
+      </div>
+      <p class="hint">A Kp/Ki of 0 means “never explicitly set”. Push re-sends the
+        volatile parameters to each steering id individually — never to the broadcast
+        id, so these can never land on the drive motors. Capture reads back whatever
+        the driver is running right now and adopts it here for any gain still at 0,
+        so a hard power cycle that resets the driver's own gains gets a real value
+        pushed back afterwards instead of nothing — this is what stops the rover
+        coming back stiff and jerky after a kill switch.</p></div>
+    <div class="cfgpane hidden" data-cfgpane="drive"><div class="tunegrid" id="cfg-drive"></div>
+      <div class="btnrow wrap">
+        <button class="btn sm" id="b-push-drive">Push drive params</button>
+        <button class="btn sm" id="b-capture-drive">Capture current gains</button>
+      </div></div>
+    <div class="cfgpane hidden" data-cfgpane="wheels"><div id="cfg-wheels"></div></div>
+    <div class="cfgpane hidden" data-cfgpane="can">
+      <div class="panel-title tight">Bus logger <small id="canlog-status"></small></div>
+      <p class="hint">Writes every frame sent and received to a plain text file in
+        the format <code>candump -L</code> uses, so it replays with
+        <code>canplayer</code> and opens in anything that reads a candump trace.
+        Leave it running across a kill switch and the whole event is on record —
+        what the drivers reported, what went out to them, and exactly when.</p>
+      <div class="btnrow wrap">
+        <button class="btn sm primary" id="b-canlog-start">Start logging</button>
+        <button class="btn sm" id="b-canlog-stop">Stop</button>
+        <button class="btn sm" id="b-canlog-download">Download trace</button>
+      </div>
+      <div class="tunegrid" id="cfg-canlog"></div>
+
+      <div class="panel-title tight">Transmit queue <small id="txq-status"></small></div>
+      <p class="hint">"No buffer space available" (ENOBUFS / error 105) means the
+        kernel's CAN transmit queue is full — usually because a node has stopped
+        answering (kill switch, unplugged, still booting) and every frame meant for
+        it is being retransmitted forever. Raising the queue is a live change, no
+        reconnect and nothing else on the bus is affected.</p>
+      <div class="btnrow wrap">
+        <button class="btn sm primary" id="b-fix-txq">Fix now (raise the queue)</button>
+        <button class="btn sm" id="b-can-recover">Recover bus</button>
+        <button class="btn sm" id="b-one-shot">One-shot: ?</button>
+      </div>
+      <div id="jam-warn" class="hint bad hidden"></div>
+      <p class="hint">If ENOBUFS keeps coming back <b>after</b> the queue is already
+        at its target, the queue was never the problem. Either a node has stopped
+        acknowledging — turn <b>one-shot</b> on, and the controller drops an
+        unanswered frame instead of retransmitting it forever — or one node is
+        transmitting flat out and leaving no gap for anything else, which the
+        rate table below will name outright. <b>Recover bus</b> E-STOPs, rebuilds
+        the link from these settings and reconnects.</p>
+      <div class="tunegrid" id="cfg-txq"></div>
+      <div class="panel-title tight">Who is talking <small>frames/s received per CAN id</small></div>
+      <table class="wmat" id="rxrate"><tbody></tbody></table>
+      <div class="tunegrid" id="cfg-can"></div>
+      <div class="tunegrid" id="cfg-proto"></div>
+      <p class="hint">Change a device id or a command code and the whole codec follows
+        — but the open bus does not, so press Connect afterwards to re-open it.</p></div>
+    <div class="cfgpane hidden" data-cfgpane="safety"><div class="tunegrid" id="cfg-safety"></div></div>
+    <div class="cfgpane hidden" data-cfgpane="controls"><div id="cfg-controls"></div></div>
+
+    <div class="btnrow wrap tight">
+      <button class="btn sm" id="b-apply">Re-apply all</button>
+      <button class="btn sm" id="b-push">Push to motors</button>
+      <button class="btn sm" id="b-readgains">Read Kp/Ki</button>
+      <button class="btn sm" id="b-save">Save to disk</button>
+      <button class="btn sm" id="b-reload">Reload from disk</button>
+      <button class="btn sm" id="b-defaults">Reset section</button>
+    </div>
+  </section>
+</main>
+
+<!-- ═══════════════════════════ ROS 2 ═══════════════════════════ -->
+<!-- Only in --backend ros2_control. Everything here comes from ros.js. -->
+<main class="view hidden" id="view-ros">
+  <section class="panel" id="rosleft">
+    <div class="panel-title">Drivetrain <small>rover_bringup/drivetrain.launch.py</small>
+      <span class="spacer"></span><small id="ros-dt-state"></small></div>
+    <table class="wmat kv" id="ros-status"><tbody></tbody></table>
+    <div class="btnrow wrap tight">
+      <button class="btn sm primary" id="ros-start">Start (real CAN)</button>
+      <button class="btn sm" id="ros-start-mock">Start (mock)</button>
+      <button class="btn sm" id="ros-restart">Restart</button>
+      <button class="btn sm danger" id="ros-stop">Stop</button>
+    </div>
+    <p class="hint" id="ros-dt-hint"></p>
+
+    <div class="panel-title tight">Drive owner <small>who holds the wheels</small></div>
+    <div class="seg" id="ros-owner">
+      <button data-owner="auto">Follow mode</button>
+      <button data-owner="ros">ROS · cmd_vel</button>
+      <button data-owner="gui">GUI · joints</button>
+    </div>
+    <p class="hint" id="ros-owner-hint"></p>
+
+    <div class="panel-title tight">Frontier exploration <small>rover_exploration · Nav2 goals</small>
+      <span class="spacer"></span><small id="ros-exp-state"></small></div>
+    <table class="wmat kv" id="ros-explore"><tbody></tbody></table>
+    <pre id="ros-exp-log" class="rlog"></pre>
+
+    <div class="panel-title tight">Controllers</div>
+    <table class="tel" id="ros-ctrls">
+      <thead><tr><th>Controller</th><th>Type</th><th>State</th><th>Claims</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="panel-title tight">Hardware components</div>
+    <div id="ros-hw"></div>
+  </section>
+
+  <section class="panel" id="roscentre">
+    <div class="panel-title">cmd_vel <small>twist_mux → swerve_drive_controller</small>
+      <span class="spacer"></span><small id="ros-mux-meta"></small></div>
+    <table class="tel" id="ros-mux">
+      <thead><tr><th>Input</th><th>Prio</th><th>Source</th><th>vx</th><th>vy</th><th>wz</th><th>Hz</th><th>Age s</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint">Send one from any terminal (Enable the GUI first — while it is
+      disabled the hardware release is latched and nothing moves):<br>
+      <code id="ros-pub-hint">ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.1}}"</code></p>
+
+    <div class="panel-title tight">Joints <small>/joint_states · hardware telemetry</small>
+      <span class="spacer"></span><small id="ros-joint-meta"></small></div>
+    <table class="tel" id="ros-joints">
+      <thead><tr><th>Joint</th><th>CAN</th><th>Pos</th><th>Vel rad/s</th><th>Cmd</th>
+        <th>Online</th><th>V</th><th>A</th><th>°C</th><th>Status</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="panel-title tight">Odometry <small>/swerve_drive_controller/odom</small></div>
+    <table class="wmat kv" id="ros-odom"><tbody></tbody></table>
+
+    <div class="panel-title tight">Drivetrain log <small id="ros-log-path"></small></div>
+    <pre id="ros-log"></pre>
+  </section>
+</main>
+
+<div id="capture" class="hidden">
+  <div class="capture-box">
+    <div class="capture-title" id="capture-title">Press a key…</div>
+    <div class="capture-sub" id="capture-sub"></div>
+    <button class="btn sm" id="capture-cancel">Cancel (Esc)</button>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+<script src="/static/ros.js"></script>
+</body>
+</html>

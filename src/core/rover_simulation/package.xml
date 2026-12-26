@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rover_simulation</name>
+  <version>1.0.0</version>
+  <description>
+    Gazebo simulation: Mars yard worlds and models, the ros_gz bridge, and the
+    sim bringup. SIMULATION ONLY -- exclude this package when deploying to the
+    rover (see README); it carries ~195 MB of world assets and pulls in Gazebo.
+  </description>
+  <maintainer email="rahikhan2271@gmail.com">abdpc</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>rover_description</exec_depend>
+  <exec_depend>rover_control</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>pointcloud_to_laserscan</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <architecture_independent/>
+  </export>
+</package>

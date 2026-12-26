@@ -1,0 +1,10 @@
+frame_id: map
+# Task sheet quaternions, normalized at runtime.
+waypoints:
+  - {name: WP1, x: 11.3783, y: 8.20326, qz: 0.903219, qw: 0.429181}
+  - {name: WP2, x: 7.10132, y: 22.9683, qz: -0.920696, qw: 0.390280}
+  - {name: WP3, x: -0.0799274, y: 13.2342, qz: -0.699864, qw: 0.714276}
+  - {name: WP4, x: -3.97445, y: 1.15466, qz: -0.424694, qw: 0.905337}
+leg_timeout_sec: 150.0
+retries: 1
+mission_timeout_sec: 1200.0

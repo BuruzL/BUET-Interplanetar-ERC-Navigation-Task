@@ -1,0 +1,10 @@
+# Gazebo worlds of this competition package, found by name by
+#   ros2 launch rover_bringup sim_bringup.launch.py world:=<name>
+# spawn: rover start pose [x, y, z, yaw_rad]. The rover must start RESTING
+# (FAST-LIO initialises gravity from the first IMU samples): z = terrain + 1-2 cm.
+arch_site_prep:
+  spawn: [0.0, 0.0, 0.02, 0.0]
+  description: ARCh Site Preparation, 25 x 25 m outdoor (lander + ramp, rocks, 4 coloured cubes)
+arch_indoor:
+  spawn: [1.0, 0.0, 0.01, 0.0]
+  description: ARCh Task 12, 10 x 4 m indoor arena (AprilTags 0-7)

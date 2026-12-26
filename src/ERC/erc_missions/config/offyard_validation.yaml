@@ -1,0 +1,8 @@
+frame_id: map
+# A focused rerun of the problematic clamped request, followed by automatic START.
+# Not a replacement for the full notch trial or official four-waypoint traverse.
+waypoints:
+  - {name: OFF_YARD, x: 0.0, y: 34.0, qz: 0.0, qw: 1.0}
+leg_timeout_sec: 160.0
+retries: 1
+mission_timeout_sec: 660.0

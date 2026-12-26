@@ -1,0 +1,26 @@
+# ZED 2i as the LOCALISATION source (real_bringup nav:=zed).
+# Positional tracking ON for ODOMETRY: the patched wrapper publishes
+# odom -> base_footprint (pos_tracking.base_frame). Its map TF is OFF
+# (publish_map_tf:=false): RTAB-Map owns map -> odom (zed_slam.launch.py).
+/**:
+  ros__parameters:
+    pos_tracking:
+      pos_tracking_enabled: true
+      base_frame: 'base_footprint'     # ARCh wrapper patch: publish odom -> base_footprint
+      pos_tracking_mode: 'AUTO'
+      # RTAB-Map does the loop closure and owns map -> odom: the ZED must
+      # not close loops itself, or its odometry would jump.
+      area_memory: false
+      reset_odom_with_loop_closure: false
+      two_d_mode: false                # true on flat floors: pins z / roll / pitch
+      path_pub_rate: 2.0
+    depth:
+      depth_mode: 'NEURAL_LIGHT'
+      point_cloud_freq: 10.0           # obstacle source for the Nav2 costmaps
+    video:
+      # ARCh wrapper patch: images / depth / point cloud BEST_EFFORT. A RELIABLE
+      # viewer over Wi-Fi (RViz on a laptop showing the raw image, ~55 MB/s)
+      # otherwise throttles these writers to the Wi-Fi speed and freezes the
+      # whole ZED node (odometry and TF included). Subscribers must use
+      # best-effort / sensor-data QoS (RViz: Reliability = Best Effort).
+      best_effort_qos: true

@@ -1,0 +1,4 @@
+newmtl tag5
+Kd 1.000 1.000 1.000
+d 1.000
+map_Kd ../materials/textures/tag5_plate.png

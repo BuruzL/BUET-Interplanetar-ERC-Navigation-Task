@@ -1,0 +1,9 @@
+<library path="rover_crab_walk">
+  <class type="rover_behaviors::CrabWalk" base_class_type="nav2_core::Behavior">
+    <description>
+      Translate sideways (crab walk) to escape a lethal costmap cell. Holds
+      heading, so unlike Spin it sweeps no new ground, and unlike
+      DriveOnHeading it is not restricted to the X axis.
+    </description>
+  </class>
+</library>

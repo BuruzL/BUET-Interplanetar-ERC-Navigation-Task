@@ -1,0 +1,45 @@
+# Tag tracking / following in SIMULATION (sim_bringup aruco:=true, aruco.launch.py).
+# Same markers as the real rover (config/aruco.yaml):
+# AprilTag 36h11, follow tag 4. In Gazebo the tags are the crater arena's
+# (arch_indoor.sdf, ids 0-7, sizes from generate_arch_indoor.py / arena_tags.yaml).
+#
+# The pose distance scales directly with the tag size: a wrong size = a wrong
+# distance, silently.
+
+# detector:=aruco_opencv (sudo apt install ros-jazzy-aruco-opencv ros-jazzy-aruco-opencv-msgs)
+aruco_tracker:
+  ros__parameters:
+    # The RESTAMPED simulated ZED image (optical frame, see
+    # rover_simulation/optical_frame_restamp.py); camera_info alongside it.
+    cam_base_topic: /sim/zed2i/optical/image_rect
+    image_is_rectified: true
+    output_frame: ''              # poses in the camera optical frame (TF does the rest)
+    marker_dict: APRILTAG_36h11
+    marker_size: 0.3              # [m] crater-arena tag 4 (tags 2-5 are 0.3 m)
+    publish_tf: true
+    image_sub_qos:
+      reliability: 2              # best effort
+      durability: 2
+      depth: 1
+
+# detector:=apriltag_ros - the fallback when aruco_opencv is not installed.
+# Its own node and its OWN tag frames (aruco_tag_<id>), so it can run next to
+# apriltag.launch.py (arena localisation, frames tag_<id>) without clashing.
+aruco_apriltag:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.3
+    max_hamming: 0
+    pose_estimation_method: "pnp"
+    detector:
+      threads: 2
+      decimate: 1.0
+      blur: 0.0
+      refine: true
+      sharpening: 0.25
+    tag:
+      ids: [0, 1, 2, 3, 4, 5, 6, 7]
+      frames: ["aruco_tag_0", "aruco_tag_1", "aruco_tag_2", "aruco_tag_3",
+               "aruco_tag_4", "aruco_tag_5", "aruco_tag_6", "aruco_tag_7"]
+      sizes: [0.75, 0.75, 0.3, 0.3, 0.3, 0.3, 0.45, 0.45]

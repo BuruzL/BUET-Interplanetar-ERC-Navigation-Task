@@ -1,0 +1,6 @@
+# Gazebo worlds of this competition package, found by name by
+#   ros2 launch rover_bringup sim_bringup.launch.py world:=<name>
+# spawn: rover start pose [x, y, z, yaw_rad]; z = terrain + 1-2 cm (start resting).
+erc_yard:
+  spawn: [0.0, 0.0, 0.007, 0.0]
+  description: ERC Mars yard (ArUco poles, landmarks)

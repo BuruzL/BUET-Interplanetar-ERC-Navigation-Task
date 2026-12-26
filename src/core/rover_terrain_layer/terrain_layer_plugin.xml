@@ -1,0 +1,11 @@
+<library path="rover_terrain_layer">
+  <class type="rover_terrain_layer::TerrainLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>
+      Nav2 costmap layer that costs terrain traversability from FastDEM's
+      slope / step / roughness feature layers. Marks cells exceeding any rover
+      limit as LETHAL_OBSTACLE and applies graduated cost as a limit is
+      approached, so the planner prefers flatter routes before it is forced to.
+      Replaces the standard obstacle/voxel layer for terrain costing.
+    </description>
+  </class>
+</library>
